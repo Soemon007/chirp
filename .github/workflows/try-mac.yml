@@ -30,7 +30,7 @@ jobs:
           ls "Chirp Preview.app/Contents/Resources" || true
           defaults read com.apple.dock tilesize || true
           ls "/System/Library/Desktop Pictures" | head -20
-          pip3 --version >/dev/null; node -e 'const w=1024,h=768,b=Buffer.alloc(54+w*h*3);b.write("BM");b.writeUInt32LE(b.length,2);b.writeUInt32LE(54,10);b.writeUInt32LE(40,14);b.writeInt32LE(w,18);b.writeInt32LE(h,22);b.writeUInt16LE(1,26);b.writeUInt16LE(24,28);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=54+(y*w+x)*3,s=(Math.floor((x+y)/70)%3);const c=[[60,120,220],[235,120,60],[70,160,110]][s];b[i]=c[2];b[i+1]=c[1];b[i+2]=c[0]}require("fs").writeFileSync("w.bmp",b)'
+          pip3 --version >/dev/null; node -e 'const w=1024,h=768,b=Buffer.alloc(54+w*h*3);b.write("BM");b.writeUInt32LE(b.length,2);b.writeUInt32LE(54,10);b.writeUInt32LE(40,14);b.writeInt32LE(w,18);b.writeInt32LE(h,22);b.writeUInt16LE(1,26);b.writeUInt16LE(24,28);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=54+(y*w+x)*3,t=(x*0.4+(h-y))/(w*0.4+h),q=0.5+0.5*Math.sin(x/90+y/140);const c=[70+150*t+25*q,130+20*q-10*t,200-70*t+20*q].map(v=>Math.max(0,Math.min(255,v|0)));b[i]=c[2];b[i+1]=c[1];b[i+2]=c[0]}require("fs").writeFileSync("w.bmp",b)'
           sips -s format png w.bmp --out w.png >/dev/null
           osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$PWD/w.png\"" || true
           defaults read com.apple.universalaccess reduceTransparency || true
@@ -50,7 +50,8 @@ jobs:
           const shot=n=>{try{execSync(`screencapture -x -t jpg ${n}.jpg`,{timeout:15000});console.log(execSync(`ls -la ${n}.jpg; sips -g pixelWidth -g pixelHeight ${n}.jpg | tail -2`).toString())}catch(e){console.log('shot failed',e.message);return}console.log(`IMG ${n} `+execSync(`base64 -i ${n}.jpg`,{maxBuffer:1e8}).toString().replace(/\s/g,'').replace(/.{4000}/g,`$&\nIMG ${n} `))};
           const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
           const pane=v=>ev(`(()=>{let e=document.adoptedStyleSheets[0]||new CSSStyleSheet();e.replaceSync('.glass{--pane:${v} !important}');document.adoptedStyleSheets=[e]})()`);
-          console.log('reduced',await ev(`matchMedia('(prefers-reduced-transparency: reduce)').matches`));await sleep(1500);shot('a_now');await pane('transparent');await sleep(500);shot('b_raw');await pane('rgb(250 252 250 / 0.2)');await click('Use a sample');await sleep(2000);shot('c_20');
-          execSync(`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`,{stdio:'inherit',timeout:8000});await sleep(1000);shot('d_dark20');await pane('rgb(22 32 28 / 0.25)');await sleep(400);shot('e_dark25');process.exit();
+          await sleep(2500);shot('a_setup');await click('Use a sample');await sleep(2000);shot('b_moved');await sleep(4500);shot('c_nap');
+          for(let i=0;i<4;i++){let l;for(let k=0;k<70&&!(l=await line());k++)await sleep(150);await sleep(1300);console.log(i,l);if(!l)process.exit(1);if(i==3)shot('d_angry');if(i<3){await click('Not now');await sleep(500)}}
+          await click('X');await sleep(2700);shot('e_draft');process.exit();
           X
           node t.mjs; pgrep -fl 'Chirp Preview' | head -3
