@@ -134,7 +134,7 @@ describe('Nudger', () => {
     t.watcher.fire('commit');
     t.watcher.fire('edit-burst');
     t.watcher.fire('commit');
-    await sleep(50);
+    await sleep(600); // a commit is first checked for something to ask about
     expect(decide).toHaveBeenCalledTimes(1);
     release();
     await vi.waitFor(() => expect(decide).toHaveBeenCalledTimes(2), 3000);

@@ -1,48 +1,62 @@
 /**
- * The character: a round marigold bulbul with a leaf-green crest.
+ * The character: a midnight-blue penguin in three-quarter view, looking into the screen.
  * Groups nest so each motion owns one transform: .pop (rise) > .lean (tilt, hop) > .breath > .face > .eye / beak.
- * The body runs past the bottom of the viewBox so it always looks cut off by the taskbar.
+ * The body runs past the bottom of the viewBox so it always looks cut off by the Dock or taskbar.
  */
 const BIRD_SVG = `
 <svg viewBox="0 0 160 150" width="160" height="150">
   <g class="pop"><g class="lean"><g class="breath">
-    <g class="tail">
-      <path d="M112 118 L150 84 Q158 82 156 91 L128 138 Z" fill="#1f7d66"/>
-      <path d="M114 128 L156 106 Q163 107 158 115 L126 146 Z" fill="#2f9a80"/>
+    <g class="far-wing">
+      <path d="M18.4 159 H38 Q38 184 28.2 184 Q18.4 184 18.4 159Z" fill="#1b2138"/>
+      <path class="rim" d="M40.8 93.8 Q24 106.4 17 124.6 Q12.8 138.6 18.4 159.6 L38 159.6Z" fill="#1b2138"/>
+      <path d="M40.8 93.8 Q25.4 106.4 18.4 124.6 L24 127.4 Q32.4 112 40.8 100.8Z" fill="#3a4468"/>
     </g>
-    <path d="M26 96 C26 58 50 40 82 40 C116 40 134 66 134 104 C134 150 118 176 80 176 C42 176 26 142 26 96 Z" fill="#f4a51c"/>
-    <path d="M30 122 C36 100 56 96 72 98 C94 101 104 122 100 176 L54 176 C38 166 28 146 30 122 Z" fill="#fff6e0"/>
-    <path d="M50 124 q6 6 12 0 M66 134 q6 6 12 0 M46 142 q6 6 12 0 M78 122 q5 5 10 0" fill="none" stroke="#f0c777" stroke-width="2.6" stroke-linecap="round"/>
+    <g class="body">
+      <path d="M24 159 H133.2 V215 H24Z" fill="#28304c"/><path d="M56.2 159 H102.4 V215 H56.2Z" fill="#f8f7f3"/><path d="M32.4 159 H56.2 V215 H32.4Z" fill="#e3e4ee"/>
+      <path class="rim" d="M133.2 159.6 Q127.6 124.6 116.4 99.4 Q110.8 85.4 98.2 82.6 L52 82.6 Q40.8 85.4 35.2 99.4 Q26.8 124.6 24 159.6Z" fill="#28304c"/>
+      <path d="M52 82.6 Q40.8 85.4 35.2 99.4 Q26.8 124.6 24 159.6 L35.2 159.6 Q39.4 124.6 45 98Z" fill="#1b2138"/>
+      <path d="M98.2 82.6 Q110.8 85.4 116.4 99.4 Q127.6 124.6 133.2 159.6 L102.4 159.6 Q99.6 121.8 92.6 96.6Z" fill="#3a4468"/>
+      <path d="M102.4 159.6 Q98.2 119 87 95.2 Q78.6 81.2 64.6 81.2 Q52 81.2 45 93.8 Q36.6 112 32.4 159.6Z" fill="#f8f7f3"/>
+      <path d="M61.8 81.5 Q52 82.2 45 93.8 Q36.6 112 32.4 159.6 L56.2 159.6 Q58.3 117.6 61.8 81.5Z" fill="#e3e4ee"/>
+      <path d="M89.8 100.8 Q78.6 82.6 64.6 81.2 Q53.4 81.9 46.4 92.4 Q59 99.4 74.4 101.5 Q84.2 102.2 89.8 100.8Z" fill="#c9cddf" fill-opacity="0.6"/>
+      <path d="M61.8 81.9 Q58.3 119 56.2 159.6" fill="none" stroke="#c9cddf" stroke-width="1" stroke-linecap="round"/>
+      <ellipse cx="76" cy="83" rx="27" ry="9" fill="#28304c"/>
+      <path d="M131.3 116.9 L134.2 127Z" fill="none" stroke="#f3512c" stroke-width="3" stroke-linecap="round"/><path d="M125.8 116.9 L128.7 127Z" fill="none" stroke="#f3512c" stroke-width="3" stroke-linecap="round"/>
+    </g>
     <g class="wing">
-      <path d="M104 92 C126 90 138 112 131 142 C128 152 122 157 116 158 C104 146 96 122 104 92 Z" fill="#d9820b"/>
-      <path d="M112 128 q7 5 15 2 M111 114 q9 6 20 2" fill="none" stroke="#a95f03" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M116.4 159 H144.4 Q144.4 184 130.4 184 Q116.4 184 116.4 159Z" fill="#1b2138"/>
+      <path class="rim" d="M112.2 92.4 Q131.8 106.4 141.6 127.4 Q147.2 141.4 144.4 159.6 L116.4 159.6 Q110.8 131.6 108 112Z" fill="#3a4468"/>
+      <path d="M112.2 92.4 Q122 112 127.6 131.6 Q130.4 145.6 130.4 159.6 L116.4 159.6 Q110.8 131.6 108 112Z" fill="#1b2138"/>
+      <path d="M114.3 95.2 Q131.8 109.2 140.9 128.8 Q144.4 138.6 144.4 151.2" fill="none" stroke="#5f6d9c" stroke-width="1" stroke-linecap="round"/>
     </g>
     <g class="face">
-      <g class="crest" fill="#1f7d66">
-        <path d="M92 42 C96 24 108 14 122 12 C126 12 126 16 123 18 C114 26 112 36 110 50 Z"/>
-        <path fill="#17604f" d="M78 40 C78 20 88 6 100 1 C105 0 106 4 103 7 C96 18 98 30 100 46 Z"/>
-        <path d="M64 42 C60 26 64 12 73 5 C77 3 79 6 78 10 C75 22 82 32 88 44 Z"/>
+      <path class="rim" d="M102.4 82.6 Q112.2 77 116.4 64.4 Q120.6 47.6 115 32.2 Q108 15.4 88.4 7 Q73 1.4 57.6 8.4 Q40.8 16.8 35.2 33.6 Q31 50.4 39.4 68.6 Q45 79.8 54.8 82.6Z" fill="#28304c"/>
+      <path d="M102.4 82.6 Q112.2 77 116.4 64.4 Q120.6 47.6 115 32.2 Q109.4 18.2 98.2 11.9 Q94 36.4 98.2 63Z" fill="#1b2138"/>
+      <path d="M98.2 12.6 Q85.6 5.6 71.6 3.5 Q59 4.9 46.4 15.4 Q60.4 21 74.4 19.6 Q87 18.2 98.2 12.6Z" fill="#4b5784"/>
+      <path d="M96.8 12.6 Q84.2 6.3 71.6 4.2 Q60.4 5.6 47.8 14.7" fill="none" stroke="#6d7bab" stroke-width="0.9" stroke-linecap="round"/>
+      <path d="M95.4 33.6 Q85.6 25.9 73 28 Q63.2 32.2 61.8 46.2 L64.6 77 Q78.6 79.8 91.2 72.8 Q99.6 63 98.2 46.2 Q98.2 37.8 95.4 33.6Z" fill="#f8f7f3"/>
+      <path d="M57.6 40.6 Q47.8 28 40.1 32.2 Q33.8 40.6 36.6 54.6 Q39.4 70 49.2 75.6 Q57.6 77 59 67.2Z" fill="#e3e4ee"/>
+      <path d="M74.4 18.2 Q60.4 18.2 47.8 25.2 Q56.2 36.4 61.1 46.9 Q67.4 35 74.4 18.2Z" fill="#28304c"/>
+      <path d="M70.9 19.6 Q64.6 30.8 61.1 44.8" fill="none" stroke="#4b5784" stroke-width="0.8" stroke-linecap="round"/>
+      <g class="eye near">
+        <path d="M89.8 46.5 C89.8 42.1 85.2 40 79.3 40.7 C73.3 41.4 69.6 44 70.1 47.7 C70.5 51.7 74.4 54 80.6 53.5 C86.6 52.9 89.8 50.5 89.8 46.5Z" fill="#1b2138" stroke="#c9cddf" stroke-width="0.6"/>
+        <g class="pupil"><ellipse cx="79.3" cy="46.9" rx="4.6" ry="4.8" fill="#0f1322"/><circle cx="77.6" cy="44.9" r="2" fill="#fff"/><circle cx="80.8" cy="48.7" r="0.9" fill="#ffb22e"/></g>
       </g>
-      <path d="M26 82 C24 50 48 32 78 32 C108 32 126 52 124 80 C122 104 100 114 74 114 C46 114 28 104 26 82 Z" fill="#f4a51c"/>
-      <path d="M44 48 C54 34 68 31 80 32 C102 32 118 43 122 62 C108 48 92 46 80 50 C66 54 54 54 44 48 Z" fill="#1f7d66"/>
-      <ellipse cx="97" cy="91" rx="10.5" ry="7" fill="#e2502d"/>
-      <ellipse cx="33.500" cy="90" rx="5.500" ry="5.500" fill="#e2502d"/>
-      <g class="eye">
-        <circle cx="82" cy="72" r="13.500" fill="#fff"/>
-        <g class="pupil"><circle cx="79.500" cy="72.500" r="9" fill="#1d1a16"/><circle cx="76.500" cy="68.800" r="3.200" fill="#fff"/><circle cx="82.500" cy="76.500" r="1.500" fill="#fff"/></g>
+      <g class="eye far">
+        <path d="M53.8 47.2 C53.8 43.7 50.5 41.4 45.8 41.4 C41.4 41.4 38 43.5 38.1 47 C38.3 50.5 41.4 52.8 46.1 52.8 C50.7 52.8 53.8 50.7 53.8 47.2Z" fill="#1b2138" stroke="#c9cddf" stroke-width="0.6"/>
+        <g class="pupil"><ellipse cx="45.8" cy="47" rx="3.9" ry="4.3" fill="#0f1322"/><circle cx="44.6" cy="45.1" r="1.8" fill="#fff"/><circle cx="47.2" cy="48.6" r="0.8" fill="#ffb22e"/></g>
       </g>
-      <g class="eye">
-        <ellipse cx="43" cy="72" rx="10.500" ry="13" fill="#fff"/>
-        <g class="pupil"><ellipse cx="40.800" cy="72.500" rx="7.400" ry="8.800" fill="#1d1a16"/><circle cx="38.500" cy="68.800" r="2.900" fill="#fff"/><circle cx="43.500" cy="76.500" r="1.300" fill="#fff"/></g>
+      <g class="lids" fill="none" stroke="#1b2138" stroke-width="2.8" stroke-linecap="round"><path class="lid-near" d="M71.500 46 Q80.500 53.500 89.500 46"/><path d="M39.500 46 Q46 53 52.500 46"/></g>
+      <g class="smiles" fill="none" stroke="#1b2138" stroke-width="2.800" stroke-linecap="round"><path d="M88 49 Q79.7 40.6 71.2 49"/><path d="M52.7 49 Q45.7 41.3 39.1 48.6"/></g>
+      <g class="brows" fill="none" stroke="#1b2138" stroke-width="4.400" stroke-linecap="round"><path class="brow-far" d="M37 35 L53 41.500"/><path class="brow-near" d="M69.500 41.500 L92 33.500"/></g>
+      <path class="mouth" d="M66 54 L27 58 Q35 71 66 63Z" fill="#8f2413"/>
+      <g class="beak-low">
+        <path d="M66.7 54.6 L54.8 58.1 Q40.8 58.8 24.7 58.4 Q26.8 60.2 33.8 61.2 Q47.8 63 56.2 62.3 L66.7 58.8Z" fill="#f59a1b"/>
+        <path d="M66.7 58.8 L56.2 62.3 Q45 63 33.8 61.2 Q40.8 65.1 53.4 65.8 Q61.8 65.5 66.7 62.3Z" fill="#d97808"/>
       </g>
-      <g class="lids" fill="none" stroke="#173f36" stroke-width="3.800" stroke-linecap="round"><path class="lid-near" d="M70 73 Q82 83 94 73"/><path d="M34 73 Q43 82 52 73"/></g>
-      <g class="brows" fill="none" stroke="#173f36" stroke-width="6" stroke-linecap="round">
-        <path class="brow-far" d="M33 55 L51 60"/>
-        <path class="brow-near" d="M70 60 L96 53"/>
-      </g>
-      <g class="beak-low"><path d="M44 89 C50 93 62 93 69 88 C67 99 57 104 50 101 C46 99 44 94 44 89 Z" fill="#8f2c12"/><path d="M46 94 C52 98 60 97 66.500 93 C64 100 56 104 50 101 C48 100 46.500 97 46 94 Z" fill="#2c4a42"/></g>
-      <path class="beak-up" d="M42 90 C44 82 50 77 57 77 C64 77 70 82 71 88 C64 92 56 93 50 94 C46 95 43 95 42 90 Z" fill="#173f36"/>
-      <path d="M52 83 q4 -2.500 8 -1" fill="none" stroke="#5d8378" stroke-width="2.200" stroke-linecap="round"/>
+      <path d="M66.7 48.3 Q50.6 47.6 25.4 56 Q22.6 57 24.7 58.4 Q40.8 58.8 54.8 58.1 L66.7 54.6Z" fill="#ffb938"/>
+      <path d="M65.3 56.3 Q49.2 59.1 26.8 58.5" fill="none" stroke="#8c4a06" stroke-width="0.9" stroke-linecap="round"/>
+      <path d="M64.6 49.3 Q49.2 49.3 28.2 56" fill="none" stroke="#ffdc92" stroke-width="1" stroke-linecap="round"/>
     </g>
   </g></g></g>
 </svg>`;
@@ -52,7 +66,6 @@ export type Mood = 'away' | 'asleep' | 'idle' | 'thinking' | 'listening' | 'happ
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 export class Bird {
-  private readonly beak: SVGGElement;
   private audio: HTMLAudioElement | null = null;
   private frame = 0;
   private run = 0;
@@ -60,7 +73,6 @@ export class Bird {
   constructor(private readonly host: HTMLElement) {
     host.innerHTML = BIRD_SVG;
     host.dataset.mood = 'away';
-    this.beak = host.querySelector<SVGGElement>('.beak-low')!;
     this.blinkLater();
     this.peekLater();
   }
@@ -150,7 +162,7 @@ export class Bird {
   }
 
   private open(amount: number) {
-    this.beak.style.transform = `translateY(${(amount * 7).toFixed(2)}px) rotate(${(-amount * 9).toFixed(2)}deg)`;
+    this.host.style.setProperty('--open', amount.toFixed(3));
   }
 
   /** Asleep, it opens one eye now and then. */

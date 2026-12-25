@@ -160,7 +160,7 @@ async function start() {
         nudged = true;
         lastProblem = null;
         updateTray();
-        // Taken before the bird appears, while the user's work is still in front.
+        // Taken before the penguin appears, while the user's work is still in front.
         void (settings.screenshots ? camera.screen() : Promise.resolve(null)).then((shot) => controller.onNudge(n, shot));
       });
       nudger.on('problem', (e) => {
@@ -189,7 +189,7 @@ async function start() {
     controller.onQuestion({ moment, line: text, speech: null });
   }
 
-  /** Chosen in the dialog or dropped on the bird. */
+  /** Chosen in the dialog or dropped on the penguin. */
   async function giveFolder(path: string) {
     if (show) {
       pretendFolder = path;
@@ -258,7 +258,7 @@ async function start() {
   app.on('will-quit', () => { globalShortcut.unregisterAll(); nudger?.stop(); show?.stop(); badge.off(); });
   perch.win.on('close', (e) => {
     if (quitting) return;
-    e.preventDefault(); // Alt+F4 puts the bird away; Quit is in the tray menu.
+    e.preventDefault(); // Alt+F4 puts the penguin away; Quit is in the tray menu.
     controller.hide();
   });
 

@@ -78,15 +78,15 @@ export class Settings {
   get language() { return this.data.language; }
   set language(v: Language) { this.data.language = v; this.save(); }
 
-  /** Whether to take a screenshot when the bird comes up. */
+  /** Whether to take a screenshot when the penguin comes up. */
   get screenshots() { return this.data.screenshots; }
   set screenshots(v: boolean) { this.data.screenshots = v; this.save(); }
 
-  /** Whether the bird stays in view, asleep, between nudges. */
+  /** Whether the penguin stays in view, asleep, between nudges. */
   get nap() { return this.data.nap; }
   set nap(v: boolean) { this.data.nap = v; this.save(); }
 
-  /** Where the user dragged the bird to, from 0 (left) to 1 (right). */
+  /** Where the user dragged the penguin to, from 0 (left) to 1 (right). */
   get spot() { return this.data.spot; }
   set spot(v: number | null) { this.data.spot = v; this.save(); }
 
