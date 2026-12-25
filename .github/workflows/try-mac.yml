@@ -18,7 +18,7 @@ jobs:
   mac:
     needs: build
     runs-on: macos-latest
-    timeout-minutes: 8
+    timeout-minutes: 3
     steps:
       - uses: actions/download-artifact@v4
         with: { name: app }
@@ -27,20 +27,20 @@ jobs:
           codesign -dv "Chirp Preview.app" 2>&1 | head -8 || true
           codesign --verify --deep "Chirp Preview.app" 2>&1 | head -5 || true
           say -v '?' | grep -iE 'hi_IN|en_IN' || true
-          ls "Chirp Preview.app/Contents/Resources/app/dist" || true
+          ls "Chirp Preview.app/Contents/Resources" || true
           defaults read com.apple.dock tilesize || true
           open "Chirp Preview.app" --args --remote-debugging-port=9333
           cat > t.mjs <<'X'
           import {execSync} from 'node:child_process';
           const sleep=ms=>new Promise(r=>setTimeout(r,ms));let t;
-          for(let i=0;i<80&&!t;i++){await sleep(300);t=await fetch('http://127.0.0.1:9333/json').then(r=>r.json()).then(l=>l.find(x=>x.type==='page')).catch(()=>null)}
+          for(let i=0;i<80&&!t;i++){await sleep(300);t=await fetch('http://127.0.0.1:9333/json').then(r=>r.json()).then(l=>l.find(x=>x.url.endsWith('index.html'))).catch(()=>null)}
           if(!t)throw new Error('app did not start');
           const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const w=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data);w.get(m.id)?.(m.result)};
           const ev=async x=>{const r=await new Promise(r=>{w.set(++id,r);ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression:x,returnByValue:true}}))});return r.exceptionDetails?JSON.stringify(r.exceptionDetails):r.result.value};
           const line=()=>ev(`document.getElementById('bubble').classList.contains('leaving')||document.getElementById('bubble').hidden?'':document.querySelector('.line')?.getAttribute('aria-label')??''`);
           const click=t=>ev(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(t)})?.click()`);
           console.log(await ev(`JSON.stringify({x:screenX,y:screenY,w:innerWidth,h:innerHeight,sw:screen.width,sh:screen.height,availTop:screen.availTop,availH:screen.availHeight,voices:speechSynthesis.getVoices().filter(v=>/IN/.test(v.lang)).map(v=>v.name+' '+v.lang)})`));
-          const shot=(n,x=0,y=0,cw=0,ch=0)=>{execSync(`screencapture -x -t png ${n}.png`);const c=cw?`--cropOffset ${y} ${x} -c ${ch} ${cw}`:'';execSync(`sips ${c} ${n}.png --out ${n}c.png && sips -s format jpeg -s formatOptions 60 ${n}c.png --out ${n}.jpg`,{stdio:'pipe'});console.log(`IMG ${n} `+execSync(`base64 -i ${n}.jpg`,{maxBuffer:1e8}).toString().replace(/\s/g,'').replace(/.{4000}/g,`$&\nIMG ${n} `))};
+          const shot=(n,x=0,y=0,cw=0,ch=0)=>{execSync(`screencapture -x -t png ${n}.png`,{timeout:15000});const c=cw?`--cropOffset ${y} ${x} -c ${ch} ${cw}`:'';execSync(`sips ${c} ${n}.png --out ${n}c.png && sips -s format jpeg -s formatOptions 60 ${n}c.png --out ${n}.jpg`,{stdio:'pipe'});console.log(`IMG ${n} `+execSync(`base64 -i ${n}.jpg`,{maxBuffer:1e8}).toString().replace(/\s/g,'').replace(/.{4000}/g,`$&\nIMG ${n} `))};
           const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
           await sleep(1500);console.log('setup',await at());shot('a_setup');
           await click('Use a sample');await sleep(1500);console.log('moved',await at());shot('b_moved');
