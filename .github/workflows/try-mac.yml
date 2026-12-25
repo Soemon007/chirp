@@ -39,7 +39,7 @@ jobs:
           sudo defaults write com.apple.universalaccess reduceTransparency -bool false || true; defaults write com.apple.universalaccess reduceTransparency -bool false || true; defaults read com.apple.universalaccess reduceTransparency || true
           killall Dock cfprefsd || true
           mkdir -p ~/Desktop/qrd_bench ~/Desktop/prism; git init -q ~/Desktop/qrd_bench; echo hi > ~/Desktop/qrd_bench/README.md
-          open ~/Desktop; sleep 1; osascript -e 'tell application "Finder" to set bounds of front window to {60, 60, 560, 330}' || true
+          defaults write com.apple.finder CreateDesktop false; killall Finder; sleep 1
           sleep 4; open "Chirp Preview.app" --args --remote-debugging-port=9333
           cat > t.mjs <<'X'
           import {execSync} from 'node:child_process';
@@ -55,11 +55,12 @@ jobs:
           const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
           const pane=v=>ev(`(()=>{let e=document.adoptedStyleSheets[0]||new CSSStyleSheet();e.replaceSync('.glass{--pane:${v} !important}');document.adoptedStyleSheets=[e]})()`);
           await sleep(2000);
-          const L=["Commit message: final_final_v3. LinkedIn ko kya bataun?", "Bug 3 ghante ka tha, fix ek comma ka. Yeh toh post banta hai!", "Git push ho gaya. Ab thoda self-promotion bhi push kar do.", "Production mein chal raha hai aur kisi ko pata nahi? Post karo!", "localhost pe famous hone se kuch nahi hota. Post kar do!"],P="Do ghante timezone se lada. Bug mera nahi, phone ka tha.\n\nTide alerts ab harbour ke time pe aate hain. Samundar IST nahi dekhta.\\n\\n@SarvamAI @SarvamForDevs #SarvamYearEndHackathon";
-          const shot2=n=>{execSync(`screencapture -x -R540,100,484,668 -t jpg ${n}.jpg`,{timeout:15000});console.log('took',n)};
+          const L=["Commit message: final_final_v3. LinkedIn ko kya bataun?", "Bug 3 ghante ka tha, fix ek comma ka. Yeh toh post banta hai!", "Git push ho gaya. Ab thoda self-promotion bhi push kar do.", "Production mein chal raha hai aur kisi ko pata nahi? Post karo!", "localhost pe famous hone se kuch nahi hota. Post kar do!"],P="Do ghante timezone se lada. Bug mera nahi, phone ka tha.\n\nTide alerts ab harbour ke time pe aate hain. Samundar IST nahi dekhta.\n\n@SarvamAI @SarvamForDevs #SarvamYearEndHackathon";
+          const shot2=n=>{execSync(`screencapture -x -R540,${n[0]==='w'?70:310},484,${n[0]==='w'?698:458} -t jpg ${n}.jpg`,{timeout:15000});console.log('took',n)};
           const until=async v=>{for(let k=0;k<120;k++){if(await ev(`document.getElementById('bubble').dataset.view==='${v}'&&!document.getElementById('bubble').hidden&&!document.getElementById('bubble').classList.contains('leaving')`))return;await sleep(120)}console.log('TIMEOUT',v)};
           const look=n=>ev(`document.documentElement.dataset.look='${n}'`);
           const nap=async n=>{await look(n);await sleep(1900);await ev(`document.getElementById('bird').classList.remove('peek');document.getAnimations().filter(a=>a.animationName==='zzz').forEach(a=>{a.pause();a.currentTime=(a.effect.getTiming().delay||0)+1900})`);await sleep(150);console.log(n,await ev(`document.getElementById('bird').dataset.mood+document.getElementById('bird').className`));shot2('s'+n)};
+          await ev(`(()=>{const z=new CSSStyleSheet();z.replaceSync('#bird[data-mood=asleep] + .zzz text{animation:none !important;opacity:1 !important}#bird[data-mood=asleep] + .zzz{opacity:1 !important}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,z]})()`);console.log('reduced',await ev(`matchMedia('(prefers-reduced-motion: reduce)').matches`));
           await click('Use a sample');
           await until('ask');await sleep(500);await click('Type');await sleep(400);await ev(`(()=>{const a=document.getElementById('answer');a.value='Do ghante timezone se lada.';a.oninput()})()`);await sleep(200);await click('Save');await until('saved');await sleep(500);await click('Later');await nap(1);
           await until('ask');await sleep(500);await click('Not now');await nap(2);
