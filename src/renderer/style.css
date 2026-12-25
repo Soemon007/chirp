@@ -2,7 +2,7 @@
   color-scheme: light dark;
   --ink: #171c30;
   --muted: #4a5069;
-  --night: #1f2742;
+  --night: #1f2742; --night-lit: #36426d; --on-night: #fff;
   --accent: #2f3c70;
   --line: rgb(31 39 66 / 0.16);
   --wash: rgb(31 39 66 / 0.08);
@@ -11,14 +11,10 @@
   --off: rgb(31 39 66 / 0.12);
   --chilli: #b02c10;
   --amber: #ffb22e;
-  /* The glass: what is painted over the frosted window, or a near-solid stand-in where nothing is frosted. */
-  --pane: rgb(251 251 253 / 0.95);
-  --gloss: rgb(255 255 255 / 0.9);
-  --rim: rgb(31 39 66 / 0.22);
-  --glow: rgb(255 178 46 / 0.3);
-  --iceglow: rgb(104 150 235 / 0.22);
+  /* The bubble is a folded sheet: flat planes, like the penguin. */
+  --sheet: #fbfaf7; --cool: #e9edfa; --warm: #fff0d6; --edge: rgb(27 33 56 / 0.2);
+  --ridge: #28304c; --ridge-lit: #5a69a0; --spike: #f2703f; --spike-dark: #cf4a20; --cap: #ffb938; --cap-dark: #f0951a;
   --sink: 0px;
-  --radius: 24px;
   /* A sampled spring: quick rise, ~12% overshoot, one small settle. */
   --spring: linear(0, 0.19 6%, 0.58 14%, 0.92 22%, 1.09 30%, 1.125 36%, 1.09 44%, 1.02 54%, 0.985 63%, 0.98 70%, 0.995 82%, 1);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -30,12 +26,11 @@
     --ink: #f4f5fa; --muted: #b9bfd3; --accent: #b4c4ff;
     --line: rgb(255 255 255 / 0.18); --wash: rgb(255 255 255 / 0.1); --field: rgb(0 0 0 / 0.24); --raised: rgb(255 255 255 / 0.2);
     --off: rgb(255 255 255 / 0.12); --chilli: #ffa58c;
-    --pane: rgb(28 32 48 / 0.95); --gloss: rgb(255 255 255 / 0.28); --rim: rgb(0 0 0 / 0.5); --glow: rgb(255 178 46 / 0.2); --iceglow: rgb(104 150 235 / 0.28);
+    --night: #f7aa2c; --night-lit: #ffc65e; --on-night: #1b2138;
+    --sheet: #232a43; --cool: #2d3658; --warm: #3a3442; --edge: rgb(255 255 255 / 0.2);
+    --ridge: #4b5784; --ridge-lit: #8696cf;
   }
 }
-.glass { --pane: rgb(251 251 253 / 0.24); }
-@media (prefers-color-scheme: dark) { .glass { --pane: rgb(22 26 42 / 0.32); } }
-@media (prefers-reduced-transparency: reduce) { .glass { --pane: Canvas; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; background: transparent; overflow: hidden; user-select: none; cursor: default; }
@@ -48,7 +43,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 
 /* ---- penguin and nest ---- */
 /* The folder stands on the Dock or taskbar. Behind a Dock the last --sink pixels are out of sight. */
-#perch { --lift: 0px; position: relative; flex: none; width: 172px; height: calc(134px + var(--lift) + var(--sink)); margin: 8px -7px 0 0; transform-origin: 50% calc(100% - var(--sink)); transition: height 0.5s var(--out), transform 0.7s var(--spring); }
+#perch { --lift: 0px; position: relative; flex: none; width: 172px; height: calc(134px + var(--lift) + var(--sink)); margin: 15px -7px 0 0; transform-origin: 50% calc(100% - var(--sink)); transition: height 0.5s var(--out), transform 0.7s var(--spring); }
 /* Asleep it takes up a little less room. */
 #perch.small { transform: scale(0.86); }
 #perch[data-nest="here"], #perch[data-nest="away"] { --lift: 28px; }
@@ -153,35 +148,39 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 
 /* ---- bubble ---- */
 #bubble {
-  position: relative;
+  position: relative; isolation: isolate;
   width: 100%;
   min-height: 0;
   display: flex; flex-direction: column;
-  padding: 18px 20px 16px;
-  /* Light falls from the top left; the penguin lights the corner it sits under. */
-  background:
-    radial-gradient(90% 120% at 82% 118%, var(--glow), transparent 70%),
-    radial-gradient(70% 90% at 0% 0%, var(--iceglow), transparent 72%),
-    var(--pane);
-  border-radius: var(--radius);
-  box-shadow: 0 0 0 0.5px var(--rim), 0 1px 3px rgb(12 16 32 / 0.14), 0 7px 18px rgb(12 16 32 / 0.22);
+  padding: 24px 20px 20px;
   transform-origin: calc(100% - 79px) calc(100% + 14px);
 }
-/* A bright rim, strongest where the light hits. */
-#bubble::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
-  background: linear-gradient(150deg, var(--gloss), transparent 42%, transparent 62%, var(--gloss));
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+.shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: -1; pointer-events: none; filter: drop-shadow(0 1px 1.5px rgb(12 16 32 / 0.2)) drop-shadow(0 7px 9px rgb(12 16 32 / 0.24)); }
+/* The thin line rounds off the points a little, as on the penguin. */
+.shape polygon { stroke-width: 1.6; stroke-linejoin: round; transform-box: fill-box; transition: fill 0.3s; }
+.sheet { fill: var(--sheet); stroke: var(--sheet); }
+.sheet-cool { fill: var(--cool); stroke: none; }
+.sheet-warm { fill: var(--warm); stroke: none; }
+.ridge-dark { fill: var(--ridge); stroke: var(--ridge); }
+.ridge-lit { fill: var(--ridge-lit); stroke: var(--ridge-lit); }
+.shard-corner, .spike { fill: var(--spike); stroke: var(--spike); }
+.spike-dark { fill: var(--spike-dark); stroke: var(--spike-dark); }
+.cap { fill: var(--cap); stroke: var(--cap); }
+.cap-dark { fill: var(--cap-dark); stroke: var(--cap-dark); }
+/* It heats up as the penguin loses patience. */
+#bubble[data-level="2"] { --cap: #ff9440; --cap-dark: #e8701c; --warm: #ffe2cc; }
+#bubble[data-level="3"] { --cap: #f2502c; --cap-dark: #c9331a; --warm: #ffd5ca; }
+@media (prefers-color-scheme: dark) {
+  #bubble[data-level="2"] { --warm: #4a3440; }
+  #bubble[data-level="3"] { --warm: #5a2f3a; }
 }
-/* It warms up as the penguin loses patience. */
-#bubble[data-level="2"] { --glow: rgb(238 120 30 / 0.36); }
-#bubble[data-level="3"] { --glow: rgb(226 80 45 / 0.42); }
+/* The shards snap on one after the other. */
+.arriving .shape :is(.shard-corner, .ridge-dark, .ridge-lit, .spike, .spike-dark) { animation: snap 0.4s var(--spring) 0.42s backwards; }
+.arriving .shape :is(.ridge-dark, .ridge-lit) { animation-delay: 0.5s; }
+.arriving .shape :is(.spike, .spike-dark) { animation-delay: 0.58s; }
+@keyframes snap { from { opacity: 0; transform: translateY(9px) scale(0.5); } 30% { opacity: 1; } }
 #bubble.arriving { animation: arrive 0.55s var(--spring) 0.2s backwards; }
-/* Glass cannot scale with the bubble, so there it only rises. */
-.glass #bubble.arriving { animation: rise 0.34s var(--out) 0.2s backwards; }
-.glass #bubble.leaving { transform: none; }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-#bubble.changing > * { animation: settle 0.26s var(--out) backwards; }
+#bubble.changing > :not(.shape) { animation: settle 0.26s var(--out) backwards; }
 #bubble.leaving { opacity: 0; transform: scale(0.86); transition: opacity 0.14s linear, transform 0.16s ease-in; }
 @keyframes arrive { from { opacity: 0; transform: scale(0.55); } 30% { opacity: 1; } }
 @keyframes settle { from { opacity: 0; transform: translateY(5px); } }
@@ -205,27 +204,35 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 button {
   font: inherit; font-weight: 600; color: var(--ink);
   height: 38px; padding: 0 16px; flex: none;
-  border: 1.5px solid transparent; border-radius: 12px; background: none;
+  position: relative; border: 1.5px solid transparent; border-radius: 4px; background: none;
   transition: background-color 0.12s, border-color 0.12s, transform 0.12s var(--out);
 }
 button:active { transform: scale(0.97); }
-.primary { background: linear-gradient(#3a4672, var(--night)); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(12 16 32 / 0.3); }
-.primary:hover { background: linear-gradient(#465488, #29335a); }
-.primary:disabled { background: var(--off); color: var(--muted); box-shadow: none; transform: none; }
+/* Cut a little askew, with one facet catching the light. */
+.primary { color: var(--on-night); isolation: isolate; }
+.primary::before {
+  content: ""; position: absolute; inset: -1.5px; z-index: -1;
+  background: linear-gradient(112deg, var(--night-lit) 34%, var(--night) 34.6%);
+  clip-path: polygon(2px 3px, calc(100% - 4px) 0, 100% calc(100% - 5px), calc(100% - 7px) 100%, 0 calc(100% - 1px));
+}
+.primary:nth-of-type(even)::before { clip-path: polygon(5px 0, 100% 2px, calc(100% - 2px) 100%, 3px calc(100% - 2px), 0 7px); }
+.primary:hover::before { background: linear-gradient(112deg, var(--night-lit) 34%, var(--night) 34.6%); filter: brightness(1.14); }
+.primary:disabled { color: var(--muted); transform: none; }
+.primary:disabled::before { background: var(--off); }
 .secondary { border-color: var(--line); background: var(--wash); height: 34px; padding: 0 12px; }
 .secondary:hover { background: var(--off); }
 .plain { color: var(--muted); padding: 0 10px; margin-right: -8px; }
 .plain:hover { background: var(--wash); color: var(--ink); }
 .wide { width: 100%; }
-.close { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; color: var(--muted); border-radius: 8px; margin: -3px -8px 0 0; }
+.close { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; color: var(--muted); border-radius: 4px; margin: -1px -3px 0 0; }
 .close:hover { background: var(--wash); color: var(--ink); }
 :focus-visible { outline: 2.5px solid var(--amber); outline-offset: 2px; }
 
-.sample { font-size: 12.500px; font-weight: 600; line-height: 1; padding: 5px 8px; border-radius: 6px; background: #fdeccb; color: #6d4200; white-space: nowrap; }
+.sample { font-size: 12.500px; font-weight: 600; line-height: 1; padding: 5px 8px; border-radius: 3px; background: #fdeccb; color: #6d4200; white-space: nowrap; }
 
 /* ---- draft ---- */
-.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--wash); }
-.tab { height: 32px; padding: 0 10px; font-size: 14.5px; border-radius: 8px; color: var(--muted); border: 0; }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 5px; background: var(--wash); }
+.tab { height: 32px; padding: 0 10px; font-size: 14.5px; border-radius: 3px; color: var(--muted); border: 0; }
 .tab:hover { color: var(--ink); }
 .tab:disabled { opacity: 0.45; }
 .tab[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgb(12 16 32 / 0.16), inset 0 -2px 0 var(--amber); }
@@ -234,7 +241,7 @@ button:active { transform: scale(0.97); }
 
 textarea, input {
   font: inherit; color: var(--ink); background: var(--field);
-  border: 1.5px solid var(--line); border-radius: 10px; user-select: text; cursor: text;
+  border: 1.5px solid var(--line); border-radius: 4px; user-select: text; cursor: text;
 }
 textarea:focus, input:focus { outline: none; border-color: var(--amber); }
 textarea { width: 100%; min-height: 96px; flex: 0 1 auto; padding: 11px 13px; font-size: 16px; line-height: 1.5; resize: none; }
@@ -258,7 +265,7 @@ details p { margin-top: 4px; color: var(--muted); }
 .picture { flex: none; display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13.5px; }
 .picture .about { color: var(--muted); }
 .picture .about .row { gap: 2px; margin-left: -6px; }
-.thumb { height: auto; padding: 0; width: 104px; border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden; cursor: zoom-in; }
+.thumb { height: auto; padding: 0; width: 104px; border: 1.5px solid var(--line); border-radius: 3px; overflow: hidden; cursor: zoom-in; }
 .thumb img { display: block; width: 100%; max-height: 200px; object-fit: cover; object-position: top; }
 .picture.big { flex-direction: column; align-items: stretch; gap: 6px; }
 .picture.big .thumb { width: 100%; cursor: zoom-out; }
@@ -270,7 +277,7 @@ details p { margin-top: 4px; color: var(--muted); }
 .window span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- question and diary ---- */
-.evidence { font-size: 12.5px; font-weight: 600; line-height: 1.3; padding: 4px 9px; border-radius: 8px; background: var(--wash); color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evidence { font-size: 12.5px; font-weight: 600; line-height: 1.3; padding: 4px 9px; border-radius: 3px; background: var(--wash); color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #bubble[data-view="ask"] .head { align-items: center; margin-bottom: 8px; }
 #bubble[data-view="ask"] .close { margin-top: -2px; }
 .mic { display: inline-flex; align-items: center; gap: 7px; }
@@ -312,7 +319,7 @@ details p { margin-top: 4px; color: var(--muted); }
 .label { font-weight: 600; }
 .field input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; }
 .field .row .primary, .field .row .secondary { height: 38px; }
-.value { padding-left: 12px; border-radius: 10px; background: var(--wash); }
+.value { padding-left: 12px; border-radius: 4px; background: var(--wash); }
 /* rtl + bdi trims the start of a long path, keeping the folder name visible. */
 .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .problem { margin-top: 14px; color: var(--chilli); font-weight: 600; }
