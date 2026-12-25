@@ -34,8 +34,8 @@
     --pane: rgb(28 38 34 / 0.95); --gloss: rgb(255 255 255 / 0.28); --rim: rgb(0 0 0 / 0.5); --glow: rgb(244 165 28 / 0.2); --leafglow: rgb(47 154 128 / 0.28);
   }
 }
-.glass { --pane: rgb(250 252 250 / 0.42); }
-@media (prefers-color-scheme: dark) { .glass { --pane: rgb(22 32 28 / 0.45); } }
+.glass { --pane: rgb(250 252 250 / 0.24); }
+@media (prefers-color-scheme: dark) { .glass { --pane: rgb(22 32 28 / 0.3); } }
 @media (prefers-reduced-transparency: reduce) { .glass { --pane: Canvas; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
