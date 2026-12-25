@@ -307,7 +307,7 @@ details p { margin-top: 4px; color: var(--muted); }
 .clip video { display: block; width: 100%; max-height: 68px; object-fit: cover; }
 .picture.big .clip video { max-height: 210px; object-fit: contain; }
 .clip.upright { width: auto; align-self: center; margin-top: 12px; }
-.clip.upright video { height: 48vh; max-height: 350px; width: auto; }
+.clip.upright video { height: calc(100vh - 425px - var(--sink)); max-height: 350px; width: auto; }
 .picture.big .clip { width: 100%; }
 #bubble[data-view="ask"] .picture { margin: -4px 0 14px; }
 .offer { margin-top: 14px; padding: 12px 14px; background: var(--warm); clip-path: polygon(0 5px, 99% 0, 100% 97%, 1% 100%); display: grid; gap: 9px; justify-items: start; font-size: 14px; }
