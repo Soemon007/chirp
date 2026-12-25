@@ -7,7 +7,7 @@ import { chatReply, context, fakeClient, KEY } from './helpers';
 
 const struggle: Moment = { kind: 'struggle', file: 'src/a.ts', minutes: 134, subject: 'Fix alerts', commit: 'abc1234' };
 const reverted: Moment = { kind: 'reverted', file: 'src/a.ts', abandoned: 'feat: add Redis cache.', commit: 'abc1234' };
-const entry: DiaryEntry = { id: '1', at: '2026-12-25T10:00:00Z', kind: 'struggle', evidence: 'a.ts, 2 h 14 min', question: 'Kya tha?', answer: 'API_KEY=hunter2222 galat thi, do ghante gaye', commit: 'abc1234', postedAt: null };
+const entry: DiaryEntry = { id: '1', at: '2026-12-25T10:00:00Z', kind: 'struggle', evidence: 'a.ts, 2 h 14 min', question: 'Kya tha?', answer: 'API_KEY=hunter2222 galat thi, do ghante gaye', commit: 'abc1234', postedAt: null, clip: null };
 const line = (text: string, spoken: string) => chatReply(JSON.stringify({ text, spoken }));
 
 it('has a plain question for each moment, and never claims extra time', () => {

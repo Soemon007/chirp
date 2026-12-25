@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { basename } from 'node:path';
 import { pushiness, type ActivityContext, type Brain, type Language, type Moment, type Speech, type Tone, type Trigger } from '../shared/types';
 import { collectContext, commitExists, countOwnCommits, headHash } from './git';
-import { MomentSpotter } from './moments';
+import { isResultsPath, MomentSpotter } from './moments';
 import { ProjectWatcher } from './watcher';
 
 const DEFAULT_COOLDOWN_MS = 2 * 60 * 60_000;
@@ -55,8 +55,11 @@ export interface NudgerOptions {
 const RANK: Record<Trigger, number> = { 'edit-burst': 0, commit: 1, forced: 2 };
 const stronger = (a: Trigger | null, b: Trigger): Trigger => (a && RANK[a] > RANK[b] ? a : b);
 
-/** Decides when to ask and when to nudge. Emits 'question', 'nudge' and 'problem'. */
-export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge]; problem: [Error] }> {
+/**
+ * Decides when to ask and when to nudge. Emits 'question', 'nudge' and 'problem', and for the replay 'moment'
+ * (worth keeping, but not asked about) and 'glimpse' (new results were just written).
+ */
+export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge]; problem: [Error]; moment: [Moment]; glimpse: [] }> {
   private readonly repoPath: string;
   private readonly cooldownMs: number;
   private readonly questionCooldownMs: number;
@@ -142,7 +145,11 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
     return { moment, line: line.text, speech };
   }
 
-  private readonly onSaved = (paths: string[]): void => this.spotter.saved(paths);
+  private readonly onSaved = (paths: string[]): void => {
+    // By the time new numbers have settled, the screen has moved on.
+    if (paths.some(isResultsPath)) this.emit('glimpse');
+    this.spotter.saved(paths);
+  };
 
   private readonly onActivity = ({ trigger }: { trigger: Trigger }): void => {
     if (trigger !== 'commit') return void this.request(trigger);
@@ -181,7 +188,10 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
     const { session } = this;
     const last = this.opts.store.get().lastQuestionAt;
     // Never negative for long: the clock may have been set back.
-    if (last !== null && Math.abs(this.now() - last) < this.questionCooldownMs) return false;
+    if (last !== null && Math.abs(this.now() - last) < this.questionCooldownMs) {
+      this.emit('moment', moment); // worth keeping, not worth another interruption
+      return false;
+    }
     const at = this.now();
     this.opts.store.set({ ...this.opts.store.get(), lastQuestionAt: at, lastNudgeAt: at });
     try {

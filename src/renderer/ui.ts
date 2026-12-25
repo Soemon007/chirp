@@ -1,5 +1,5 @@
-import type { NestView, UiState } from '../shared/ipc';
-import type { DiaryEntry, Language, Platform, PostText } from '../shared/types';
+import { clipUrl, type NestView, type UiState } from '../shared/ipc';
+import type { Clip, DiaryEntry, Language, Platform, PostText } from '../shared/types';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
 import { Bird, type Mood } from './bird';
@@ -12,13 +12,14 @@ const LANGUAGE: Record<Language, string> = { hinglish: 'Hinglish', english: 'Eng
 const isMac = navigator.userAgent.includes('Macintosh');
 const PASTE = isMac ? 'Cmd+V' : 'Ctrl+V';
 const HOTKEY = isMac ? 'Cmd+Shift+Y' : 'Ctrl+Shift+Y';
+const CLIP_KEYS = isMac ? 'Cmd+Option+R' : 'Ctrl+Alt+R';
 
 const bubble = document.getElementById('bubble')!;
 const bird = new Bird(document.getElementById('bird')!);
 const shape = new Shape(bubble);
 const perch = document.getElementById('perch')!;
 const chirp = window.chirp;
-let nest: NestView = { name: null, nap: false, sink: 0 };
+let nest: NestView = { name: null, nap: false, sink: 0, replay: 'off' };
 
 type Child = Node | string | false | null | undefined;
 type Props = Record<string, unknown> & { class?: string; onclick?: (e: MouseEvent) => void };
@@ -46,6 +47,16 @@ const closeButton = () => {
   b.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg>';
   return b;
 };
+
+// ---- clips -------------------------------------------------------------
+
+/** A silent loop of the clip. It can be dragged out of the bubble like a file. */
+function player(clip: Clip, cls = ''): HTMLElement {
+  const video = h('video', { src: clipUrl(clip.file), poster: clip.poster, muted: true, loop: true, autoplay: true, playsInline: true, draggable: false });
+  return h('div', { class: `clip ${cls}`, draggable: true, title: 'Drag it into a post', ondragstart: (e: DragEvent) => { e.preventDefault(); chirp.send({ type: 'clip-drag', file: clip.file }); } }, video);
+}
+const inFolder = (clip: Clip) => button(isMac ? 'Show in Finder' : 'Show in folder', 'link', () => chirp.send({ type: 'clip-show', file: clip.file }));
+const seconds = (clip: Clip) => `${Math.max(1, Math.round(clip.seconds))} seconds`;
 
 // ---- views -------------------------------------------------------------
 
@@ -164,6 +175,8 @@ function ask(s: View<'ask'>): Child[] {
   const top = [
     h('div', { class: 'row head' }, s.evidence && h('span', { class: 'evidence' }, s.evidence), sample(s.mock), h('span', { class: 'gap' }), closeButton()),
     h('p', { class: 'line', role: 'status' }, s.line),
+    s.clip && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, `The last ${seconds(s.clip)} of your screen.`),
+      h('div', { class: 'row' }, button('Delete clip', 'link', () => chirp.send({ type: 'clip-remove' }))))),
   ];
 
   if (mine.recorder) {
@@ -218,6 +231,13 @@ function when(iso: string): string {
   return `${at.toDateString() === new Date().toDateString() ? 'Today' : day.format(at)}, ${clockTime.format(at)}`;
 }
 
+/** The still first; it only plays when asked, so a long diary stays calm. */
+function reelRow(clip: Clip): HTMLElement {
+  const play = h('button', { type: 'button', class: 'thumb', 'aria-label': 'Play the clip', onclick: () => { row.classList.add('big'); play.replaceWith(player(clip)); } }, h('img', { src: clip.poster, alt: '' }));
+  const row = h('div', { class: 'picture' }, play, h('div', { class: 'about' }, h('span', {}, `${seconds(clip)} of your screen`), h('div', { class: 'row' }, inFolder(clip))));
+  return row;
+}
+
 function diary(s: View<'diary'>): Child[] {
   const entry = (e: DiaryEntry) => {
     const remove = button('Delete', 'link quiet', () => {
@@ -229,15 +249,46 @@ function diary(s: View<'diary'>): Child[] {
     return h('li', { class: `entry ${e.kind}` },
       h('div', { class: 'row' }, h('span', { class: 'quiet when' }, when(e.at)), e.evidence && h('span', { class: 'evidence', title: e.evidence }, e.evidence), h('span', { class: 'gap' }),
         e.postedAt ? h('span', { class: 'quiet' }, 'posted') : false, remove),
-      h('p', { class: 'quiet asked' }, e.question),
-      h('p', { class: 'answer' }, e.answer));
+      e.question && h('p', { class: 'quiet asked' }, e.question),
+      e.answer && h('p', { class: 'answer' }, e.answer),
+      e.clip && reelRow(e.clip));
   };
   return [
     h('div', { class: 'row head' }, h('p', { class: 'title' }, 'Build diary'), h('span', { class: 'gap' }), closeButton()),
     s.entries.length ? h('ul', { class: 'entries', tabIndex: 0, 'aria-label': 'Entries, newest first' }, ...s.entries.map(entry))
       : h('p', { class: 'body' }, "Nothing yet. I'll ask when something happens, or click me to tell me yourself."),
-    h('div', { class: 'row foot' }, h('span', { class: 'hint' }, 'Kept on this computer, outside your project.'), h('span', { class: 'gap' }),
+    h('div', { class: 'row foot' }, h('span', { class: 'hint' }, s.clips ? 'Only on this computer.' : 'Kept on this computer, outside your project.'), h('span', { class: 'gap' }),
+      s.clips > 0 && button('Make a short', 'secondary tall', () => chirp.send({ type: 'make-short' })),
       s.waiting > 0 && button('Write a post', 'primary', () => chirp.send({ type: 'write-post' }))),
+  ];
+}
+
+function replay(s: View<'replay'>): Child[] {
+  const top = (text: string) => h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, text), h('span', { class: 'gap' }), closeButton());
+  if (s.state === 'on') {
+    return [top("I've got the last 30 seconds."), h('p', { class: 'body' }, `Press ${CLIP_KEYS} when something breaks or finally works, and I'll save them. Click the red dot on my folder to pause.`)];
+  }
+  if (s.state === 'blocked') {
+    return [top('macOS wants your OK first.'), h('p', { class: 'body' }, 'Turn on Chirp under Screen & System Audio Recording, then quit and reopen me. I never record sound.'),
+      h('div', { class: 'row foot' }, button('Open settings', 'primary', () => chirp.send({ type: 'open-privacy' })))];
+  }
+  return [top('Shall I keep the last 30 seconds of your screen?'),
+    h('p', { class: 'body' }, 'Then you can save a moment after it happened. Everything older is forgotten, and clips stay on this computer.'),
+    h('div', { class: 'row foot' }, button('Turn on', 'primary', () => chirp.send({ type: 'replay-on' })), h('span', { class: 'gap' }), button('Not now', 'plain', () => chirp.send({ type: 'close' })))];
+}
+
+function filming(s: View<'filming'>): Child[] {
+  const bar = h('progress', { max: 1, value: s.part, 'aria-label': 'Making your short' });
+  return [h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, 'Cutting your short'), h('span', { class: 'gap' }), closeButton()),
+    bar, h('p', { class: 'hint' }, "You can close this. I'll come back when it's done.")];
+}
+
+function short(s: View<'short'>): Child[] {
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, `Your short: ${seconds(s.clip)}, ${s.moments} ${s.moments === 1 ? 'moment' : 'moments'}.`), h('span', { class: 'gap' }), closeButton()),
+    player(s.clip, 'upright'),
+    h('p', { class: 'hint note' }, 'Watch it to the end first. Your screen may show keys or private chats.'),
+    h('div', { class: 'row foot' }, button('Write a post', 'primary', () => chirp.send({ type: 'write-post' })), h('span', { class: 'gap' }), inFolder(s.clip)),
   ];
 }
 
@@ -338,7 +389,7 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
   area.oninput = () => { at.posts[at.language]![at.platform] = area.value; measure(); };
   area.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) open.click(); };
 
-  const shown = s.commits.slice(0, 2);
+  const shown = s.commits.slice(0, s.clip ? 1 : 2);
   const more = s.commits.length - shown.length;
   // Heights need the element in the page.
   afterMount = () => { select(); if (!wasDraft) area.focus({ preventScroll: true }); };
@@ -347,6 +398,8 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
     h('div', { class: 'row head' }, platforms.el, languages.el, h('span', { class: 'gap' }), closeButton()),
     area,
     picturePart(s),
+    s.clip && !s.choices && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, 'Watch it, then drag it into the post.'),
+      h('div', { class: 'row' }, inFolder(s.clip), button('Leave out', 'link', () => chirp.send({ type: 'clip-remove' }))))),
     !s.choices && h('div', { class: 'meta' },
       s.quotes.length > 0 && h('div', { class: 'from' }, h('span', { class: 'quiet' }, 'You said'),
         h('ul', {}, ...s.quotes.slice(-2).map((q) => h('li', { title: q }, `“${q}”`)), s.quotes.length > 2 && h('li', { class: 'quiet' }, `and ${s.quotes.length - 2} more`))),
@@ -360,9 +413,11 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
 
 function setup(s: View<'setup'>): Child[] {
   const title = (text: string) => h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, text), h('span', { class: 'gap' }), closeButton());
+  const offer = !!s.offerReplay && h('div', { class: 'offer' }, h('p', {}, 'Want clips too? I can keep the last 30 seconds of your screen, so you can save a moment after it happened.'),
+    button('Turn on instant replay', 'secondary', () => chirp.send({ type: 'replay-on' })));
   if (s.pretend) {
     return s.folder
-      ? [title(`Cosy! I live in ${nest.name} now.`), h('p', { class: 'body' }, "I'll nap in here and wake up when you ship something.")]
+      ? [title(`Cosy! I live in ${nest.name} now.`), h('p', { class: 'body' }, "I'll nap in here and wake up when you ship something."), offer]
       : [
         title("Hi, I'm Chirp. Give me a folder to live in."),
         h('p', { class: 'body' }, 'Drop your project folder on me, or pick one.'),
@@ -400,6 +455,7 @@ function setup(s: View<'setup'>): Child[] {
       saved, field,
       !s.hasKey && h('span', { class: 'hint' }, 'Get one at dashboard.sarvam.ai. It stays on this computer.')),
     s.error && h('p', { class: 'problem', role: 'alert' }, s.error),
+    done && offer,
     done && h('div', { class: 'row foot' }, h('span', { class: 'hint' }, `${HOTKEY} calls me any time.`), h('span', { class: 'gap' }),
       button('Done', 'primary', () => chirp.send({ type: 'close' }))),
   ];
@@ -420,6 +476,7 @@ function opened(s: View<'opened'>): Child[] {
   return [
     h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, title), h('span', { class: 'gap' }), closeButton()),
     h('p', { class: 'body' }, body),
+    s.clip && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, `Drag this into ${name}.`), h('div', { class: 'row' }, inFolder(s.clip)))),
     h('div', { class: 'row foot' },
       s.hasPicture && (s.clipboard === 'text'
         ? button('Copy screenshot', 'primary', () => chirp.send({ type: 'copy', what: 'picture' }))
@@ -442,6 +499,7 @@ function error(s: View<'error'>): Child[] {
 const MOOD: Record<UiState['view'], Mood> = {
   hidden: 'away', // or asleep, see below
   setup: 'idle', nudge: 'idle', ask: 'idle', saved: 'happy', diary: 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
+  replay: 'idle', filming: 'thinking', short: 'happy',
 };
 let afterMount: (() => void) | null = null;
 let current: UiState['view'] = 'hidden';
@@ -453,6 +511,9 @@ function contents(s: Exclude<UiState, { view: 'hidden' }>, before: UiState['view
     case 'ask': return ask(s);
     case 'saved': return saved(s);
     case 'diary': return diary(s);
+    case 'replay': return replay(s);
+    case 'filming': return filming(s);
+    case 'short': return short(s);
     case 'drafting': return drafting(s);
     case 'draft': return draft(s, before === 'draft');
     case 'opened': return opened(s);
@@ -561,8 +622,17 @@ addEventListener('drop', (e) => {
   if (waiting && file) chirp.dropFolder(file);
 });
 
+const dot = document.getElementById('dot') as HTMLButtonElement;
+// A click on the dot is not a click on the penguin.
+dot.addEventListener('mousedown', (e) => e.stopPropagation());
+dot.onclick = () => chirp.send({ type: 'replay-pause' });
+
 chirp.onNest((n) => {
   nest = n;
+  dot.hidden = n.replay === 'off';
+  dot.dataset.replay = n.replay;
+  dot.title = n.replay === 'paused' ? 'Replay paused. Click to start.' : 'Keeping the last 30 seconds. Click to pause.';
+  dot.setAttribute('aria-label', dot.title);
   document.documentElement.style.setProperty('--sink', `${n.sink}px`);
   document.getElementById('nest-name')!.textContent = n.name;
 });

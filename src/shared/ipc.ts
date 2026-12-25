@@ -1,4 +1,4 @@
-import type { CommitInfo, DiaryEntry, Drafts, Language, Platform, Speech } from './types';
+import type { Clip, CommitInfo, DiaryEntry, Drafts, Language, Platform, Speech } from './types';
 
 /** A screenshot the user can paste into the post. It never leaves the computer. */
 export interface PictureView { preview: string }
@@ -13,25 +13,34 @@ export interface NestView {
   nap: boolean;
   /** Pixels at the bottom of the window that are behind the Dock. */
   sink: number;
+  /** Whether the last half minute of the screen is being kept. 'off' draws nothing. */
+  replay: 'off' | 'on' | 'paused' | /** A clip was just kept. */ 'saved';
 }
+/** The address the page can play a clip from. */
+export const clipUrl = (file: string) => `chirp-clip://clip/${encodeURIComponent(file)}`;
 export type ClipboardHolds = 'text' | 'picture';
 
 /** The single state the renderer draws. Main owns it and pushes every change. */
 export type UiState =
   | { view: 'hidden' }
-  | { view: 'setup'; hasKey: boolean; folder: string | null; /** Preview: any folder will do, and it is never opened. */ pretend?: boolean; error?: string }
+  | { view: 'setup'; hasKey: boolean; folder: string | null; /** Preview: any folder will do, and it is never opened. */ pretend?: boolean; error?: string; /** The replay is off and could be on. */ offerReplay?: boolean }
   | { view: 'nudge'; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3; mock: boolean }
   /** One question. `id` tells a new question from more news about the same one, so that half an answer isn't lost. */
   | { view: 'ask'; id: number; line: string; speech: Speech | null; standIn?: StandInVoice; evidence: string; mock: boolean;
       /** The user came to tell something, instead of being asked. */ logged: boolean;
-      phase: 'question' | 'hearing' | 'heard'; heard?: string; problem?: string; canRetry?: boolean; pretend?: boolean; waiting: number }
+      phase: 'question' | 'hearing' | 'heard'; heard?: string; problem?: string; canRetry?: boolean; pretend?: boolean; waiting: number; /** What the screen showed just before. */ clip: Clip | null }
   | { view: 'saved'; line: string; waiting: number }
-  | { view: 'diary'; entries: DiaryEntry[]; waiting: number }
+  | { view: 'diary'; entries: DiaryEntry[]; waiting: number; /** How many entries have one. */ clips: number }
+  /** The short is being cut. */
+  | { view: 'filming'; part: number }
+  | { view: 'short'; clip: Clip; moments: number }
+  /** About the instant replay. blocked: macOS wants the user's word before anything may look at the screen. */
+  | { view: 'replay'; state: 'offer' | 'on' | 'blocked' }
   | { view: 'drafting'; platform: Platform; mock: boolean }
   | { view: 'draft'; platform: Platform; drafts: Drafts; commits: CommitInfo[]; /** The answers it was written from. */ quotes: string[]; sentSummary: string; mock: boolean;
-      language: Language; picture: PictureView | null; /** Open windows to pick from, while the picker is open. */ choices: PictureChoice[] | null }
+      language: Language; picture: PictureView | null; /** Open windows to pick from, while the picker is open. */ choices: PictureChoice[] | null; /** Goes with the post. */ clip: Clip | null }
   /** pasteNeeded: the text was too long for the link, so the share box is empty and the user has to paste. */
-  | { view: 'opened'; platform: Platform; pasteNeeded?: boolean; hasPicture: boolean; clipboard: ClipboardHolds }
+  | { view: 'opened'; platform: Platform; pasteNeeded?: boolean; hasPicture: boolean; clipboard: ClipboardHolds; clip: Clip | null }
   | { view: 'error'; message: string; canRetry: boolean };
 
 export type UiAction =
@@ -56,6 +65,15 @@ export type UiAction =
   | { type: 'sample-folder' }
   /** The sleeping penguin was clicked. */
   | { type: 'wake' }
+  /** The dot on the folder. */
+  | { type: 'replay-pause' }
+  | { type: 'replay-on' }
+  | { type: 'open-privacy' }
+  /** Throws away the clip that came with a question, or takes it off the post. */
+  | { type: 'clip-remove' }
+  | { type: 'clip-show'; file: string }
+  | { type: 'clip-drag'; file: string }
+  | { type: 'make-short' }
   | { type: 'save-key'; key: string }
   | { type: 'retry' }
   | { type: 'close' };

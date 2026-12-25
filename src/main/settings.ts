@@ -19,6 +19,7 @@ interface Data {
   language: Language;
   screenshots: boolean;
   nap: boolean;
+  replay: boolean;
   spot: number | null;
   badge: BadgeRecord | null;
   encryptedKey: string | null;
@@ -46,6 +47,7 @@ function parse(raw: unknown): Data {
     language: o.language === 'english' ? 'english' : 'hinglish',
     screenshots: o.screenshots !== false,
     nap: o.nap !== false,
+    replay: o.replay === true,
     spot: typeof o.spot === 'number' && o.spot >= 0 && o.spot <= 1 ? o.spot : null,
     badge: isObj(o.badge) && typeof o.badge.folder === 'string'
       ? { folder: o.badge.folder, exclude: typeof o.badge.exclude === 'string' ? o.badge.exclude : null, backup: typeof o.badge.backup === 'string' ? o.badge.backup : null }
@@ -85,6 +87,10 @@ export class Settings {
   /** Whether the penguin stays in view, asleep, between nudges. */
   get nap() { return this.data.nap; }
   set nap(v: boolean) { this.data.nap = v; this.save(); }
+
+  /** Whether to keep the last half minute of the screen. Off until the user asks for it. */
+  get replay() { return this.data.replay; }
+  set replay(v: boolean) { this.data.replay = v; this.save(); }
 
   /** Where the user dragged the penguin to, from 0 (left) to 1 (right). */
   get spot() { return this.data.spot; }

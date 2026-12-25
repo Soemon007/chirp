@@ -63,7 +63,7 @@ function context(): ActivityContext {
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const isSample = (answer: string) => [...MOMENTS.map((m) => m.answer), LOGGED].some((a) => Object.values(a).includes(answer));
+export const isSample = (answer: string) => [...MOMENTS.map((m) => m.answer), LOGGED].some((a) => Object.values(a).includes(answer));
 
 /** Answers with the made-up project, or with the user's own words once they have typed some. */
 class PreviewBrain extends MockBrain {
@@ -85,6 +85,8 @@ class PreviewBrain extends MockBrain {
 
 /** Long enough to see it settle into the folder. */
 const MOVE_IN_MS = 4200;
+/** Long enough to decide about the replay too. */
+const OFFER_MS = 14_000;
 /** Long enough to see it asleep. */
 const NAP_MS = 5000;
 const AGAIN_MS = 4500;
@@ -112,10 +114,10 @@ export class Preview {
   recentWork(): ActivityContext { return context(); }
 
   /** It has been given a folder: let it settle, fall asleep, then wake up for the first time. */
-  moveIn() {
+  moveIn(offer = false) {
     this.scene = 0;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.stage.asleep(), MOVE_IN_MS); // going to sleep calls dismissed(), which sets the alarm
+    this.timer = setTimeout(() => this.stage.asleep(), offer ? OFFER_MS : MOVE_IN_MS); // going to sleep calls dismissed(), which sets the alarm
   }
 
   /** From the menu: skip the wait, or begin again once the story is over. */
