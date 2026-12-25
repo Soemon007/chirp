@@ -1,6 +1,6 @@
 # Chirp
 
-Chirp is a small bird that lives in the Windows taskbar and watches one project folder. When you finish something worth sharing, it pops up next to the clock and says so. If you agree, it writes the post in Hinglish and English, and opens X or LinkedIn with the text filled in and a screenshot ready to paste. You press Post yourself.
+Chirp is a small bird that lives in your project folder, on the Mac Dock or the Windows taskbar. It naps there while you work. When you finish something worth sharing, it wakes up and says so. If you agree, it writes the post in Hinglish and English, and opens X or LinkedIn with the text filled in and a screenshot ready to paste. You press Post yourself.
 
 Chirp speaks Hinglish. It starts out friendly and gets pushier each time you put it off, until you open a post.
 
@@ -32,7 +32,7 @@ Chirp asks for your project folder and your Sarvam key. After that, commit somet
 
 ## See it on a Mac
 
-`npm run preview` shows the character with made-up content. It needs no key, folder or commits: the bird rises from the bottom of the screen, comes back angrier each time you click **Not now**, and opens a sample draft when you pick X or LinkedIn. It speaks with the Mac's own Hindi voice, not Sarvam's. To quit, use the menu bar icon.
+`npm run preview` shows the character with made-up content. It needs no key, folder or commits: give the bird a folder (or click **Use a sample**), and it settles in on the Dock, naps, and wakes up with something to say. It comes back angrier each time you click **Not now**, and opens a sample draft when you pick X or LinkedIn. Click the sleeping bird to wake it, or drag it along the Dock. It speaks with the Mac's own Hindi voice, not Sarvam's. To start over or quit, use the menu bar icon.
 
 `npm run package:mac-preview` turns the preview into an app you can double-click, for Macs with Apple silicon.
 
@@ -42,7 +42,7 @@ The full app runs on a Mac too, with `npm start` or `npm run demo`.
 
 You can do the first part without a key.
 
-1. Run `npm run demo`. A bird rises above the taskbar. Click **Choose folder** and pick the `chirp` folder you just cloned.
+1. Run `npm run demo`. A bird rises above the taskbar. Drop the `chirp` folder you just cloned on it, or click **Choose folder**. That folder becomes its nest, and it naps there until you commit.
 2. Open a second terminal in that folder and make an empty commit. It stays on your computer as long as you don't push.
    ```
    git commit --allow-empty -m "Add a dark mode"
