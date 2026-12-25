@@ -64,7 +64,8 @@ jobs:
           await until('ask');await sleep(1300);shot('b_ask');await click('Type');await sleep(500);
           await ev(`(()=>{const a=document.getElementById('answer');a.value='Timezone ne do ghante kha liye.';a.oninput()})()`);await sleep(300);await click('Save');await until('saved');await sleep(900);shot('c_saved');await click('Open diary');await until('diary');await sleep(900);shot('d_diary');
           await click('Write a post');await until('draft');await sleep(900);console.log(await ev(`document.getElementById('post').value`));shot('e_draft');
-          await ev(`chirp.send({type:'close'})`);await until('ask');await sleep(800);await click('Speak');await sleep(3500);shot('f_mic');console.log('alive',sh(`pgrep -f 'MacOS/Chirp Preview' | wc -l`),await ev(`document.getElementById('bubble').innerText`));
+          await ev(`chirp.send({type:'close'})`);await sleep(4200);shot('c_nap');for(const v of ['ask','ask','nudge','nudge','nudge']){await until(v);await sleep(700);await click('Not now');await sleep(600)}
+          await until('nudge');await sleep(1500);shot('f_mic');console.log('alive',await ev(`document.getElementById('bubble').innerText`));
           sh('pkill -f "MacOS/Chirp Preview"');process.exit();
           X
           node t.mjs; true; true
