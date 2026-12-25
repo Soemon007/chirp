@@ -49,7 +49,9 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 
 /* ---- bird and nest ---- */
 /* The folder stands on the Dock or taskbar. Behind a Dock the last --sink pixels are out of sight. */
-#perch { --lift: 0px; position: relative; flex: none; width: 172px; height: calc(134px + var(--lift) + var(--sink)); margin: 8px -7px 0 0; transition: height 0.5s var(--out); }
+#perch { --lift: 0px; position: relative; flex: none; width: 172px; height: calc(134px + var(--lift) + var(--sink)); margin: 8px -7px 0 0; transform-origin: 50% calc(100% - var(--sink)); transition: height 0.5s var(--out), transform 0.7s var(--spring); }
+/* Asleep it takes up a little less room. */
+#perch.small { transform: scale(0.86); }
 #perch[data-nest="here"], #perch[data-nest="away"] { --lift: 28px; }
 #bird { position: absolute; left: 11px; top: 0; width: 150px; height: 134px; pointer-events: none; }
 #bird svg { display: block; width: 150px; height: 141px; overflow: visible; pointer-events: auto; }
