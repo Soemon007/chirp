@@ -47,7 +47,17 @@ function desktop(name) {
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-    $i.Save('${file.replaceAll("'", "''")}')`], { stdio: 'inherit' });
+    $i.Save('${file.replaceAll("'", "''")}')
+    # Find the bird by its marigold body, to check that it really stands on the taskbar.
+    $w = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $left = 99999; $right = -1; $low = -1
+    for ($x = [Math]::Max(0, $b.Width - 460); $x -lt $b.Width; $x += 2) { for ($y = [Math]::Max(0, $b.Height - 420); $y -lt $b.Height; $y += 2) {
+      $c = $i.GetPixel($x, $y)
+      if ([Math]::Abs($c.R - 244) -lt 6 -and [Math]::Abs($c.G - 165) -lt 6 -and [Math]::Abs($c.B - 28) -lt 8) {
+        $left = [Math]::Min($left, $x); $right = [Math]::Max($right, $x); $low = [Math]::Max($low, $y) } } }
+    Write-Output "Screen $($b.Width)x$($b.Height), taskbar starts at y=$($w.Bottom), bird from x=$left to x=$right, lowest at y=$low"
+    if ($right -lt 0) { Write-Error 'The bird is not on the screen'; exit 1 }
+    if ($low -ge $w.Bottom -or $low -lt $w.Bottom - 12) { Write-Error 'The bird is not standing on the taskbar'; exit 1 }`], { stdio: 'inherit' });
 }
 
 try {
