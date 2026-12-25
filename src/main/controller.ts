@@ -27,7 +27,7 @@ export interface ControllerDeps {
   /** Asks the watcher for a nudge right now. */
   forceNudge(): Promise<void>;
   /** Used for the setup view. */
-  setup(): { hasKey: boolean; folder: string | null };
+  setup(): { hasKey: boolean; folder: string | null; pretend?: boolean };
 }
 
 const OPENED_MS = 7_000;
@@ -86,8 +86,8 @@ export class Controller {
     }
   }
 
-  /** Choosing a folder and saving a key need Electron, so main handles those two. */
-  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'save-key' }>): void {
+  /** Folders, the key and waking the bird need Electron, so main handles those. */
+  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' }>): void {
     switch (a.type) {
       case 'choose':
         if (this.nudge) void this.write(a.platform);

@@ -1,19 +1,42 @@
 :root {
+  color-scheme: light dark;
   --ink: #15201c;
-  --muted: #55645e;
+  --muted: #45544d;
   --leaf: #0f3d33;
   --leaf-lit: #18594a;
-  --line: #d3d9d4;
-  --wash: #eef2ee;
-  --paper: #ffffff;
-  --chilli: #b83a1b;
+  --accent: #14503f;
+  --line: rgb(15 61 51 / 0.16);
+  --wash: rgb(15 61 51 / 0.08);
+  --field: rgb(255 255 255 / 0.62);
+  --raised: rgb(255 255 255 / 0.82);
+  --off: rgb(15 61 51 / 0.12);
+  --chilli: #a93212;
   --marigold: #f4a51c;
+  /* The glass: what is painted over the frosted window, or a near-solid stand-in where nothing is frosted. */
+  --pane: rgb(250 252 250 / 0.95);
+  --gloss: rgb(255 255 255 / 0.9);
+  --rim: rgb(15 61 51 / 0.22);
+  --glow: rgb(244 165 28 / 0.3);
+  --leafglow: rgb(47 154 128 / 0.2);
+  --sink: 0px;
+  --radius: 24px;
   /* A sampled spring: quick rise, ~12% overshoot, one small settle. */
   --spring: linear(0, 0.19 6%, 0.58 14%, 0.92 22%, 1.09 30%, 1.125 36%, 1.09 44%, 1.02 54%, 0.985 63%, 0.98 70%, 0.995 82%, 1);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font: 15px/1.45 -apple-system, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
 }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f3f7f4; --muted: #b6c4bd; --accent: #8fdcc4;
+    --line: rgb(255 255 255 / 0.18); --wash: rgb(255 255 255 / 0.1); --field: rgb(0 0 0 / 0.24); --raised: rgb(255 255 255 / 0.2);
+    --off: rgb(255 255 255 / 0.12); --chilli: #ffa58c;
+    --pane: rgb(28 38 34 / 0.95); --gloss: rgb(255 255 255 / 0.28); --rim: rgb(0 0 0 / 0.5); --glow: rgb(244 165 28 / 0.2); --leafglow: rgb(47 154 128 / 0.28);
+  }
+}
+.glass { --pane: rgb(250 252 250 / 0.42); }
+@media (prefers-color-scheme: dark) { .glass { --pane: rgb(22 32 28 / 0.45); } }
+@media (prefers-reduced-transparency: reduce) { .glass { --pane: Canvas; } }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; background: transparent; overflow: hidden; user-select: none; cursor: default; }
@@ -24,13 +47,52 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
   padding: 24px 20px 0;
 }
 
-/* ---- bird ---- */
-#bird { flex: none; width: 150px; height: 134px; margin: 8px 4px 0 0; pointer-events: none; }
+/* ---- bird and nest ---- */
+/* The folder stands on the Dock or taskbar. Behind a Dock the last --sink pixels are out of sight. */
+#perch { --lift: 0px; position: relative; flex: none; width: 172px; height: calc(134px + var(--lift) + var(--sink)); margin: 8px -7px 0 0; transition: height 0.5s var(--out); }
+#perch[data-nest="here"], #perch[data-nest="away"] { --lift: 28px; }
+#bird { position: absolute; left: 11px; top: 0; width: 150px; height: 134px; pointer-events: none; }
 #bird svg { display: block; width: 150px; height: 141px; overflow: visible; pointer-events: auto; }
+.nest-back, .nest-front { position: absolute; left: 0; transition: transform 0.7s var(--spring); }
+.nest-back { bottom: calc(var(--sink) - 26px); fill: #17604f; }
+.nest-front {
+  bottom: 0; width: 172px; height: calc(48px + var(--sink)); padding: 0 12px;
+  border-radius: 11px 11px 0 0;
+  background: linear-gradient(#37a88c, #1f7d66 26px);
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.4), 0 -2px 5px rgb(5 30 24 / 0.28);
+}
+#nest-name { display: block; font-size: 13px; font-weight: 600; line-height: 48px; color: #fff; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#perch:not([data-nest="here"]) :is(.nest-back, .nest-front) { transform: translateY(170px); transition: transform 0.28s ease-in; }
+
+.zzz { position: absolute; left: 112px; top: 22px; overflow: visible; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.zzz text { font: 800 1em "SF Pro Rounded", ui-rounded, system-ui, sans-serif; fill: #fff; stroke: #0f3d33; stroke-width: 3.5px; paint-order: stroke; stroke-linejoin: round; opacity: 0; }
+#bird[data-mood="asleep"]:not(.peek) + .zzz { opacity: 1; }
+#bird[data-mood="asleep"] + .zzz text { animation: zzz 4.8s ease-in-out infinite; }
+.zzz text:nth-child(2) { animation-delay: 0.5s !important; }
+.zzz text:nth-child(3) { animation-delay: 1s !important; }
+@keyframes zzz { 0% { opacity: 0; transform: translateY(8px); } 18%, 55% { opacity: 1; transform: none; } 75%, 100% { opacity: 0; transform: translateY(-6px); } }
+
+/* Asleep: down in the folder with its chin on the rim. */
+.lids { opacity: 0; }
+#bird[data-mood="asleep"] .lids { opacity: 1; }
+#bird[data-mood="asleep"] .eye { opacity: 0; }
+#bird[data-mood="asleep"] .face { transform: rotate(-5deg); }
+#bird[data-mood="asleep"] .brows { opacity: 0; }
+#bird[data-mood="asleep"] .crest { transform: rotate(14deg) scaleY(0.88); }
+#bird[data-mood="asleep"] .breath { animation-duration: 5s; }
+#bird[data-mood="asleep"].peek .eye:has(circle[r="13.500"]) { opacity: 1; transform: scaleY(0.62); }
+#bird[data-mood="asleep"].peek .lid-near { opacity: 0; }
+
+/* Something is being carried over: it stretches up to catch it. */
+.catch .lean { transform: translateY(-9px) scale(1.03, 1.05); }
+.catch .pupil { transform: translate(-2px, -4px); }
+.catch .beak-low { transform: translateY(7px) rotate(-9deg); }
+
 #bird g { transform-box: view-box; }
 
 .pop { transform: translateY(170px); transition: transform 0.26s cubic-bezier(0.5, -0.35, 0.9, 0.5); }
 #bird:not([data-mood="away"]) .pop { transform: none; transition: transform 0.85s var(--spring); }
+#bird[data-mood="asleep"] .pop { transform: translateY(33px); transition: transform 0.9s cubic-bezier(0.5, 0, 0.2, 1); }
 
 .lean { transform-origin: 80px 150px; transition: transform 0.55s var(--spring); }
 .face { transform-origin: 76px 112px; transition: transform 0.6s var(--spring); }
@@ -84,21 +146,29 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
   min-height: 0;
   display: flex; flex-direction: column;
   padding: 18px 20px 16px;
-  background: var(--paper);
-  border: 1.5px solid var(--leaf);
-  border-radius: 18px;
-  box-shadow: 0 1px 2px rgb(10 25 20 / 0.18), 0 8px 18px rgb(10 25 20 / 0.2);
-  transform-origin: calc(100% - 96px) calc(100% + 14px);
+  /* Light falls from the top left; the bird lights the corner it sits under. */
+  background:
+    radial-gradient(90% 120% at 82% 118%, var(--glow), transparent 70%),
+    radial-gradient(70% 90% at 0% 0%, var(--leafglow), transparent 72%),
+    var(--pane);
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 0.5px var(--rim), 0 1px 3px rgb(10 25 20 / 0.14), 0 7px 18px rgb(10 25 20 / 0.22);
+  transform-origin: calc(100% - 79px) calc(100% + 14px);
 }
-/* The tail points at the bird's crest. */
-#bubble::after {
-  content: ""; position: absolute; right: 82px; bottom: -10.5px;
-  width: 18px; height: 18px;
-  background: var(--paper);
-  border: solid var(--leaf); border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 4px;
-  transform: rotate(45deg);
+/* A bright rim, strongest where the light hits. */
+#bubble::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
+  background: linear-gradient(150deg, var(--gloss), transparent 42%, transparent 62%, var(--gloss));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
+/* It warms up as the bird loses patience. */
+#bubble[data-level="2"] { --glow: rgb(238 120 30 / 0.36); }
+#bubble[data-level="3"] { --glow: rgb(226 80 45 / 0.42); }
 #bubble.arriving { animation: arrive 0.55s var(--spring) 0.2s backwards; }
+/* Glass cannot scale with the bubble, so there it only rises. */
+.glass #bubble.arriving { animation: rise 0.34s var(--out) 0.2s backwards; }
+.glass #bubble.leaving { transform: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 #bubble.changing > * { animation: settle 0.26s var(--out) backwards; }
 #bubble.leaving { opacity: 0; transform: scale(0.86); transition: opacity 0.14s linear, transform 0.16s ease-in; }
 @keyframes arrive { from { opacity: 0; transform: scale(0.55); } 30% { opacity: 1; } }
@@ -109,7 +179,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 .head { align-items: flex-start; }
 .foot { margin-top: 14px; }
 
-.line { font: 600 21px/1.32 "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.005em; text-wrap: pretty; margin-bottom: 16px; }
+.line { font: 600 21px/1.32 -apple-system, "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.005em; text-wrap: pretty; margin-bottom: 16px; }
 .word { display: inline-block; animation: word 0.3s var(--out) backwards; }
 @keyframes word { from { opacity: 0; transform: translateY(6px); } }
 .title { font-size: 18px; font-weight: 600; line-height: 1.35; text-wrap: pretty; }
@@ -118,19 +188,20 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 #bubble[data-view="nudge"] .sample { align-self: flex-start; margin-bottom: 10px; }
 .quiet, .hint { color: var(--muted); }
 .hint { font-size: 13.500px; }
+.note { margin-top: 12px; }
 
 button {
   font: inherit; font-weight: 600; color: var(--ink);
   height: 38px; padding: 0 16px; flex: none;
-  border: 1.5px solid transparent; border-radius: 10px; background: none;
+  border: 1.5px solid transparent; border-radius: 12px; background: none;
   transition: background-color 0.12s, border-color 0.12s, transform 0.12s var(--out);
 }
 button:active { transform: scale(0.97); }
-.primary { background: var(--leaf); color: #fff; }
-.primary:hover { background: var(--leaf-lit); }
-.primary:disabled { background: #dfe5e0; color: #6b7872; transform: none; }
-.secondary { border-color: var(--line); height: 34px; padding: 0 12px; }
-.secondary:hover { background: var(--wash); border-color: #b9c3bc; }
+.primary { background: linear-gradient(#23705d, var(--leaf)); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(5 30 24 / 0.3); }
+.primary:hover { background: linear-gradient(#2b836d, #144c3f); }
+.primary:disabled { background: var(--off); color: var(--muted); box-shadow: none; transform: none; }
+.secondary { border-color: var(--line); background: var(--wash); height: 34px; padding: 0 12px; }
+.secondary:hover { background: var(--off); }
 .plain { color: var(--muted); padding: 0 10px; margin-right: -8px; }
 .plain:hover { background: var(--wash); color: var(--ink); }
 .wide { width: 100%; }
@@ -145,32 +216,32 @@ button:active { transform: scale(0.97); }
 .tab { height: 32px; padding: 0 10px; font-size: 14.5px; border-radius: 8px; color: var(--muted); border: 0; }
 .tab:hover { color: var(--ink); }
 .tab:disabled { opacity: 0.45; }
-.tab[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.tab[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgb(10 25 20 / 0.16), inset 0 -2px 0 var(--marigold); }
 #bubble[data-view="draft"] .head { align-items: center; margin-bottom: 12px; }
 #bubble[data-view="draft"] .close { margin-top: 0; }
 
 textarea, input {
-  font: inherit; color: var(--ink); background: var(--paper);
+  font: inherit; color: var(--ink); background: var(--field);
   border: 1.5px solid var(--line); border-radius: 10px; user-select: text; cursor: text;
 }
-textarea:focus, input:focus { outline: none; border-color: var(--leaf); }
+textarea:focus, input:focus { outline: none; border-color: var(--marigold); }
 textarea { width: 100%; min-height: 96px; flex: 0 1 auto; padding: 11px 13px; font-size: 16px; line-height: 1.5; resize: none; }
 textarea::-webkit-scrollbar { width: 12px; }
-textarea::-webkit-scrollbar-thumb { background: #c3ccc6; border: 4px solid var(--paper); border-radius: 8px; }
-::selection { background: #fbd994; }
+textarea::-webkit-scrollbar-thumb { background: var(--line); background-clip: content-box; border: 4px solid transparent; border-radius: 8px; }
+::selection { background: rgb(244 165 28 / 0.45); }
 
 .meta { flex: none; margin-top: 12px; font-size: 13.500px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .from { display: flex; gap: 8px; }
 .from ul { list-style: none; padding: 0; min-width: 0; flex: 1; }
 .from li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-code { font: 600 12.500px/1 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--leaf-lit); }
+code { font: 600 12.500px/1 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--accent); }
 summary { color: var(--muted); width: fit-content; border-radius: 4px; }
 summary:hover { color: var(--ink); }
 details p { margin-top: 4px; color: var(--muted); }
 .count { font-variant-numeric: tabular-nums; color: var(--muted); }
 .count.over { color: var(--chilli); font-weight: 600; }
 
-.link { height: 26px; padding: 0 6px; border-radius: 6px; color: var(--leaf-lit); font-size: 13.5px; }
+.link { height: 26px; padding: 0 6px; border-radius: 6px; color: var(--accent); font-size: 13.5px; }
 .link:hover { background: var(--wash); }
 .picture { flex: none; display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13.5px; }
 .picture .about { color: var(--muted); }
@@ -182,7 +253,7 @@ details p { margin-top: 4px; color: var(--muted); }
 .picker { flex: none; margin-top: 10px; }
 .windows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; max-height: 250px; overflow-y: auto; padding: 3px; }
 .window { height: auto; padding: 5px; border-color: var(--line); display: grid; gap: 4px; min-width: 0; font-size: 12.5px; font-weight: 500; text-align: left; }
-.window:hover { border-color: var(--leaf); background: var(--wash); }
+.window:hover { border-color: var(--marigold); background: var(--wash); }
 .window img { width: 100%; height: 84px; object-fit: cover; object-position: top; border-radius: 5px; background: var(--wash); }
 .window span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -199,7 +270,6 @@ details p { margin-top: 4px; color: var(--muted); }
 .field input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; }
 .field .row .primary, .field .row .secondary { height: 38px; }
 .value { padding-left: 12px; border-radius: 10px; background: var(--wash); }
-.value .secondary { background: var(--paper); }
 /* rtl + bdi trims the start of a long path, keeping the folder name visible. */
 .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .problem { margin-top: 14px; color: var(--chilli); font-weight: 600; }

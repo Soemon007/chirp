@@ -48,17 +48,25 @@ function context(upTo: number): ActivityContext {
   };
 }
 
-const FIRST_MS = 1200;
-const AGAIN_MS = 3500;
+/** Long enough to see it settle into the folder. */
+const MOVE_IN_MS = 4200;
+/** Long enough to see it asleep. */
+const NAP_MS = 5000;
+const AGAIN_MS = 4500;
 
-/** Plays the whole mood arc: every time the bird is sent away it comes back pushier, four times in all. */
+/** Plays the whole story: it moves into a folder, naps, wakes for a commit, and every time the bird is sent away it comes back pushier, four times in all. */
 export class Preview {
   private scene = 0;
   private timer: NodeJS.Timeout | undefined;
 
-  constructor(private readonly language: () => Language, private readonly show: (n: Nudge) => void) {}
+  constructor(private readonly language: () => Language, private readonly show: (n: Nudge) => void, private readonly asleep: () => void) {}
 
-  start() { this.later(FIRST_MS); }
+  /** It has been given a folder: let it settle, fall asleep, then wake up for the first time. */
+  moveIn() {
+    this.scene = 0;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(this.asleep, MOVE_IN_MS); // going to sleep calls dismissed(), which sets the alarm
+  }
 
   /** Called from the menu bar or the shortcut: skip the wait, or begin again once the arc is over. */
   summon() {
@@ -67,7 +75,7 @@ export class Preview {
   }
 
   /** The bubble was closed without a post. */
-  dismissed() { if (this.scene > 0 && this.scene < SCENES.length) this.later(AGAIN_MS); }
+  dismissed() { if (this.scene < SCENES.length) this.later(this.scene === 0 ? NAP_MS : AGAIN_MS); }
 
   /** A post was opened: the bird is happy, and the next call starts from the friendly line. */
   posted() { clearTimeout(this.timer); this.scene = SCENES.length; }

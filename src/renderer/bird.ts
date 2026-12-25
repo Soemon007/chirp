@@ -35,6 +35,7 @@ const BIRD_SVG = `
         <ellipse cx="43" cy="72" rx="10.500" ry="13" fill="#fff"/>
         <g class="pupil"><ellipse cx="40.800" cy="72.500" rx="7.400" ry="8.800" fill="#1d1a16"/><circle cx="38.500" cy="68.800" r="2.900" fill="#fff"/><circle cx="43.500" cy="76.500" r="1.300" fill="#fff"/></g>
       </g>
+      <g class="lids" fill="none" stroke="#173f36" stroke-width="3.800" stroke-linecap="round"><path class="lid-near" d="M70 73 Q82 83 94 73"/><path d="M34 73 Q43 82 52 73"/></g>
       <g class="brows" fill="none" stroke="#173f36" stroke-width="6" stroke-linecap="round">
         <path class="brow-far" d="M33 55 L51 60"/>
         <path class="brow-near" d="M70 60 L96 53"/>
@@ -46,7 +47,7 @@ const BIRD_SVG = `
   </g></g></g>
 </svg>`;
 
-export type Mood = 'away' | 'idle' | 'thinking' | 'happy' | 'sorry';
+export type Mood = 'away' | 'asleep' | 'idle' | 'thinking' | 'happy' | 'sorry';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -61,6 +62,7 @@ export class Bird {
     host.dataset.mood = 'away';
     this.beak = host.querySelector<SVGGElement>('.beak-low')!;
     this.blinkLater();
+    this.peekLater();
   }
 
   mood(m: Mood) {
@@ -149,6 +151,15 @@ export class Bird {
 
   private open(amount: number) {
     this.beak.style.transform = `translateY(${(amount * 7).toFixed(2)}px) rotate(${(-amount * 9).toFixed(2)}deg)`;
+  }
+
+  /** Asleep, it opens one eye now and then. */
+  private peekLater() {
+    setTimeout(() => {
+      this.host.classList.add('peek');
+      setTimeout(() => this.host.classList.remove('peek'), 1500);
+      this.peekLater();
+    }, 9000 + Math.random() * 9000);
   }
 
   private blinkLater() {

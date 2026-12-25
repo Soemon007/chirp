@@ -8,6 +8,7 @@ export interface TrayView {
   problem: string | null;
   language: Language;
   screenshots: boolean;
+  nap: boolean;
 }
 
 export interface TrayActions {
@@ -17,11 +18,16 @@ export interface TrayActions {
   togglePause(): void;
   setLanguage(language: Language): void;
   toggleScreenshots(): void;
+  toggleNap(): void;
+  startOver(): void;
 }
 
 const languages = (language: Language, actions: TrayActions) =>
   ([['hinglish', 'Hinglish'], ['english', 'English']] as const).map(([id, label]) =>
     ({ label, type: 'radio' as const, checked: language === id, click: () => actions.setLanguage(id) }));
+
+const napping = (nap: boolean, actions: TrayActions) =>
+  ({ label: process.platform === 'darwin' ? 'Nap on the Dock' : 'Nap on the taskbar', type: 'checkbox' as const, checked: nap, click: actions.toggleNap });
 
 export class ChirpTray {
   private readonly tray: Tray;
@@ -38,21 +44,24 @@ export class ChirpTray {
   }
 
   /** The preview has no project or key, so its menu only drives the character. */
-  preview(language: Language) {
+  preview(language: Language, nap: boolean) {
     const { actions } = this;
     this.tray.setToolTip('Chirp preview');
     this.menu = Menu.buildFromTemplate([
       { label: 'Chirp preview, sample text only', enabled: false },
       { type: 'separator' },
       { label: 'Call the bird', accelerator: 'CommandOrControl+Shift+Y', registerAccelerator: false, click: actions.summon },
+      { label: 'Start over', click: actions.startOver },
+      { type: 'separator' },
       { label: 'Language', submenu: languages(language, actions) },
+      napping(nap, actions),
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
     ]);
     if (process.platform !== 'darwin') this.tray.setContextMenu(this.menu);
   }
 
-  update({ folder, paused, problem, language, screenshots }: TrayView) {
+  update({ folder, paused, problem, language, screenshots, nap }: TrayView) {
     const name = folder ? basename(folder) || folder : null;
     const status = !name ? 'No folder yet' : paused ? `Paused: ${name}` : `Watching: ${name}`;
     this.tray.setToolTip(`Chirp\n${status}`);
@@ -65,6 +74,7 @@ export class ChirpTray {
       { label: paused ? 'Resume' : 'Pause', enabled: !!folder, click: actions.togglePause },
       { type: 'separator' },
       { label: 'Language', submenu: languages(language, actions) },
+      napping(nap, actions),
       { label: 'Take a screenshot for the post', type: 'checkbox', checked: screenshots, click: actions.toggleScreenshots },
       { label: 'Change folder…', click: actions.pickFolder },
       { label: 'Sarvam key…', click: actions.editKey },

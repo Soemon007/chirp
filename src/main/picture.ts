@@ -46,7 +46,7 @@ export class Camera {
     const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 320, height: 200 } });
     const own = this.win.getMediaSourceId();
     return sources
-      .filter((s) => s.id !== own && s.name && !s.thumbnail.isEmpty())
+      .filter((s) => s.id !== own && s.name && s.name !== 'Chirp' && !s.thumbnail.isEmpty())
       .slice(0, 12)
       .map((s) => ({ id: s.id, name: s.name, preview: preview(s.thumbnail, 320) }));
   }

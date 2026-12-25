@@ -17,6 +17,8 @@ interface Data {
   suffix: string;
   language: Language;
   screenshots: boolean;
+  nap: boolean;
+  spot: number | null;
   encryptedKey: string | null;
   stores: Record<string, NudgeStore>;
 }
@@ -40,6 +42,8 @@ function parse(raw: unknown): Data {
     suffix: typeof o.suffix === 'string' && o.suffix.length <= 150 ? o.suffix : DEFAULT_SUFFIX,
     language: o.language === 'english' ? 'english' : 'hinglish',
     screenshots: o.screenshots !== false,
+    nap: o.nap !== false,
+    spot: typeof o.spot === 'number' && o.spot >= 0 && o.spot <= 1 ? o.spot : null,
     encryptedKey: typeof o.encryptedKey === 'string' ? o.encryptedKey : null,
     stores,
   };
@@ -71,6 +75,14 @@ export class Settings {
   /** Whether to take a screenshot when the bird comes up. */
   get screenshots() { return this.data.screenshots; }
   set screenshots(v: boolean) { this.data.screenshots = v; this.save(); }
+
+  /** Whether the bird stays in view, asleep, between nudges. */
+  get nap() { return this.data.nap; }
+  set nap(v: boolean) { this.data.nap = v; this.save(); }
+
+  /** Where the user dragged the bird to, from 0 (left) to 1 (right). */
+  get spot() { return this.data.spot; }
+  set spot(v: number | null) { this.data.spot = v; this.save(); }
 
   get suffix() { return this.data.suffix; }
 
