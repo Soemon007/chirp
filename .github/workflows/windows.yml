@@ -3,7 +3,7 @@ name: Windows
 on:
   push:
     branches: [main]
-    tags: ['v*']
+  # Run by hand, it also publishes the installer as a release, named after the version in package.json.
   workflow_dispatch:
 
 permissions:
@@ -82,15 +82,16 @@ jobs:
           path: smoke/
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch'
     needs: [test, installed]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: Chirp-Setup
-      - run: gh release create "$GITHUB_REF_NAME" Chirp-Setup.exe --repo "$GITHUB_REPOSITORY" --title "Chirp $GITHUB_REF_NAME" --notes "Download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway."
+      - run: VERSION=$(node -p "require('./package.json').version"); gh release create "v$VERSION" Chirp-Setup.exe --target "$GITHUB_SHA" --title "Chirp $VERSION" --notes "Download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway."
         env:
           GH_TOKEN: ${{ github.token }}
