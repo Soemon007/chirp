@@ -1,80 +1,101 @@
-name: Try Mac preview
+name: Windows
+
 on:
   push:
     branches: [try-mac-preview]
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  build:
+  installer:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci && npm run package:mac-preview
-      - run: tar czf app.tgz -C "release/Chirp Preview-darwin-arm64" "Chirp Preview.app"
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get install -y nsis
+      - run: npm run package:win
+      - run: makensis -V2 -DVERSION=$(node -p "require('./package.json').version") scripts/installer.nsi
       - uses: actions/upload-artifact@v4
-        with: { name: app, path: app.tgz }
-  mac:
-    needs: build
-    runs-on: macos-latest
-    timeout-minutes: 6
+        with:
+          name: Chirp-Setup
+          path: release/Chirp-Setup.exe
+
+  installed:
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: npm install --no-save --ignore-scripts vitest typescript >/dev/null 2>&1; npx vitest run test/main/badge.test.ts test/main/reel.test.ts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/download-artifact@v4
-        with: { name: app }
-      - run: |
-          uname -m; sw_vers; tar xzf app.tgz
-          codesign -dv "Chirp Preview.app" 2>&1 | head -8 || true
-          codesign --verify --deep "Chirp Preview.app" 2>&1 | head -5 || true
-          say -v '?' | grep -iE 'hi_IN|en_IN' || true
-          ls "Chirp Preview.app/Contents/Resources" || true
-          defaults read com.apple.dock tilesize || true
-          ls "/System/Library/Desktop Pictures" | head -20
-          pip3 --version >/dev/null; node -e 'const w=1024,h=768,b=Buffer.alloc(54+w*h*3);b.write("BM");b.writeUInt32LE(b.length,2);b.writeUInt32LE(54,10);b.writeUInt32LE(40,14);b.writeInt32LE(w,18);b.writeInt32LE(h,22);b.writeUInt16LE(1,26);b.writeUInt16LE(24,28);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=54+(y*w+x)*3,t=(x*0.4+(h-y))/(w*0.4+h),q=0.5+0.5*Math.sin(x/90+y/140);const c=[70+150*t+25*q,130+20*q-10*t,200-70*t+20*q].map(v=>Math.max(0,Math.min(255,v|0)));b[i]=c[2];b[i+1]=c[1];b[i+2]=c[0]}require("fs").writeFileSync("w.bmp",b)'
-          sips -s format png w.bmp --out w.png >/dev/null
-          osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$PWD/w.png\"" || true
-          defaults read com.apple.universalaccess reduceTransparency || true
-          sudo defaults write com.apple.universalaccess reduceTransparency -bool false || true; defaults write com.apple.universalaccess reduceTransparency -bool false || true; defaults read com.apple.universalaccess reduceTransparency || true
-          killall Dock cfprefsd || true
-          mkdir -p ~/Desktop/qrd_bench ~/Desktop/prism; git init -q ~/Desktop/qrd_bench; echo hi > ~/Desktop/qrd_bench/README.md
-          defaults write com.apple.finder CreateDesktop false; killall Finder; sleep 1
-          cat > drag.swift <<'Y'
-          import CoreGraphics
-          import Foundation
-          let a = CommandLine.arguments.dropFirst().map { Double($0)! }
-          let from = CGPoint(x: a[0], y: a[1]), to = CGPoint(x: a[2], y: a[3])
-          func post(_ t: CGEventType, _ p: CGPoint) { CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap) }
-          post(.mouseMoved, from); usleep(300000); post(.leftMouseDown, from); usleep(400000)
-          for i in 1...50 { let t = Double(i) / 50; post(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)); usleep(25000) }
-          for i in 0..<30 { post(.leftMouseDragged, CGPoint(x: to.x + Double(i % 3), y: to.y)); usleep(50000) }
-          print("holding"); usleep(1200000)
-          post(.leftMouseUp, to); usleep(300000)
-          Y
-          swiftc drag.swift -o drag
-          mkdir -p ~/Desktop/show/harbour-app; git init -q ~/Desktop/show/harbour-app; mkdir ~/Desktop/show/second-app
-          osascript -e 'tell application "Finder"' -e 'activate' -e 'open folder "show" of desktop' -e 'delay 1' -e 'set w to front Finder window' -e 'set bounds of w to {60, 90, 460, 400}' -e 'set current view of w to icon view' -e 'set toolbar visible of w to false' -e 'delay 1' -e 'set position of folder "harbour-app" of folder "show" of desktop to {150, 90}' -e 'set position of folder "second-app" of folder "show" of desktop to {265, 90}' -e 'end tell' || true
-          sleep 2; ("Chirp Preview.app/Contents/MacOS/Chirp Preview" --remote-debugging-port=9333 > app.log 2>&1 &)
-          cat > t.mjs <<'X'
-          import {execSync} from 'node:child_process';
-          const sleep=ms=>new Promise(r=>setTimeout(r,ms));let t;
-          for(let i=0;i<80&&!t;i++){await sleep(300);t=await fetch('http://127.0.0.1:9333/json').then(r=>r.json()).then(l=>l.find(x=>x.url.endsWith('index.html'))).catch(()=>null)}
-          if(!t)throw new Error('app did not start');
+        with:
+          name: Chirp-Setup
+      - name: Install it
+        shell: pwsh
+        run: |
+          Start-Process .\Chirp-Setup.exe -ArgumentList '/S' -Wait
+          foreach ($f in "$env:LOCALAPPDATA\Programs\Chirp\Chirp.exe", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Chirp.lnk") { if (!(Test-Path $f)) { throw "Missing: $f" } }
+          "CHIRP_EXE=$env:LOCALAPPDATA\Programs\Chirp\Chirp.exe" >> $env:GITHUB_ENV
+      - name: Run the installed app and commit something
+        run: node scripts/smoke.mjs
+      - name: Drag
+        if: always()
+        shell: pwsh
+        run: |
+          $d="$env:USERPROFILE\Desktop\show"; mkdir "$d\harbour-app","$d\second-app" | Out-Null; git init -q "$d\harbour-app"; git init -q "$d\second-app"
+          Start-Process $env:CHIRP_EXE -ArgumentList '--mock','--remote-debugging-port=9333',"--user-data-dir=$env:TEMP\dragdata"
+          Start-Process explorer.exe $d; Start-Sleep 6
+          @'
+          import {execFileSync,spawn} from 'node:child_process';import fs from 'node:fs';
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));let t;for(let i=0;i<60&&!t;i++){await sleep(300);t=await fetch('http://127.0.0.1:9333/json').then(r=>r.json()).then(l=>l.find(x=>x.url.endsWith('index.html'))).catch(()=>null)}
           const ws=new WebSocket(t.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let id=0;const w=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data);w.get(m.id)?.(m.result)};
           const ev=async x=>{const r=await new Promise(r=>{w.set(++id,r);ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression:x,returnByValue:true}}))});return r.exceptionDetails?JSON.stringify(r.exceptionDetails):r.result.value};
-          const line=()=>ev(`document.getElementById('bubble').classList.contains('leaving')||document.getElementById('bubble').hidden?'':document.querySelector('.line')?.getAttribute('aria-label')??''`);
-          const click=t=>ev(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(t)})?.click()`);
-          console.log(await ev(`JSON.stringify({x:screenX,y:screenY,w:innerWidth,h:innerHeight,sw:screen.width,sh:screen.height,availTop:screen.availTop,availH:screen.availHeight,voices:speechSynthesis.getVoices().filter(v=>/IN/.test(v.lang)).map(v=>v.name+' '+v.lang)})`));
-          const shot=n=>{try{execSync(`screencapture -x -t jpg ${n}.jpg`,{timeout:15000});console.log(execSync(`ls -la ${n}.jpg; sips -g pixelWidth -g pixelHeight ${n}.jpg | tail -2`).toString())}catch(e){console.log('shot failed',e.message);return}console.log(`IMG ${n} `+execSync(`base64 -i ${n}.jpg`,{maxBuffer:1e8}).toString().replace(/\s/g,'').replace(/.{4000}/g,`$&\nIMG ${n} `))};
-          const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
-          const pane=v=>ev(`(()=>{let e=document.adoptedStyleSheets[0]||new CSSStyleSheet();e.replaceSync('.glass{--pane:${v} !important}');document.adoptedStyleSheets=[e]})()`);
-          const S=n=>{execSync(`screencapture -x -C -t jpg ${n}.jpg`,{timeout:15000});console.log('took',n)};
-          await sleep(2500);S('w1');console.log(await at());
-          await ev(`window.L=[];for(const t of ['dragenter','dragover','dragleave','drop'])addEventListener(t,e=>{if(L.at(-1)?.[0]!==t)L.push([t,e.clientX,e.clientY,e.dataTransfer?.types.join(),e.dataTransfer?.effectAllowed])},true)`);
-          const {spawn}=await import('node:child_process');const drag=async(a,n)=>{const d=spawn('./drag',a.map(String),{stdio:'inherit'});await sleep(3300);S(n);await new Promise(r=>d.on('exit',r));await sleep(1200)};
-          const info=async()=>console.log('EVENTS',await ev(`L.filter(l=>l[0]=='drop').length`),'NEST',await ev(`document.getElementById('nest-name').textContent`),'TEXT',await ev(`document.getElementById('bubble').innerText.replaceAll('\\n',' ')`));
-          await ev(`chirp.send({type:'tour-end'})`);await sleep(1200);await drag([209,210,905,600],'w2');await info();S('w3');await ev(`chirp.send({type:'close'})`);await sleep(1500);
-          await drag([325,210,905,650],'w4');await info();S('w5');execSync('pkill -f "MacOS/Chirp Preview" || true');process.exit();
-          X
-          node t.mjs || true; for f in w1 w2 w3 w4 w5; do base64 -i $f.jpg | tr -d '\n' | fold -w 3000 | sed "s/^/IMG $f /"; echo; sleep 1; done; true
+          const info=async()=>console.log('NEST',await ev(`document.getElementById('nest-name').textContent`),'| TEXT',await ev(`document.getElementById('bubble').innerText.replaceAll('\\n',' ')`));
+          const drag=(name,x,y,shot)=>console.log(execFileSync('pwsh',['-File','drag.ps1',name,String(x),String(y),shot]).toString());
+          await sleep(1500);await ev(`chirp.send({type:'tour-end'})`);await sleep(1500);
+          const box=JSON.parse(await ev(`(()=>{const r=document.getElementById('bird').getBoundingClientRect();return JSON.stringify([screenX+r.x+r.width/2,screenY+r.y+80])})()`));console.log('bird',box);
+          drag('harbour-app',box[0],box[1],'w1');await sleep(1200);await info();execFileSync('pwsh',['-File','drag.ps1','','0','0','w2']);
+          await ev(`chirp.send({type:'close'})`);await sleep(1500);
+          drag('second-app',box[0],box[1]+15,'w3');await sleep(1200);await info();execFileSync('pwsh',['-File','drag.ps1','','0','0','w4']);
+          for(const n of ['w1','w2','w3','w4']){const b=fs.readFileSync(n+'.jpg').toString('base64');for(let i=0;i<b.length;i+=3000)console.log('IMG '+n+' '+b.slice(i,i+3000));await sleep(500)}
+          for(const n of ['0-welcome','0-folder','0-settings','6-short']){execFileSync('pwsh',['-c',`Add-Type -AssemblyName System.Drawing;[Drawing.Image]::FromFile("$pwd/smoke/${n}.png").Save("$pwd/x.jpg",[Drawing.Imaging.ImageFormat]::Jpeg)`]);const b=fs.readFileSync('x.jpg').toString('base64');const k='s'+n.replace(/\W/g,'');for(let i=0;i<b.length;i+=3000)console.log('IMG '+k+' '+b.slice(i,i+3000));await sleep(500)}
+          process.exit();
+          '@ | Set-Content drag.mjs
+          @'
+          param($name,[int]$x,[int]$y,$shot)
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing,UIAutomationClient,UIAutomationTypes
+          Add-Type 'using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,int x,int y,uint d,int e);}'
+          function Shot{$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$b.Size);$i.Save("$pwd\$shot.jpg",[Drawing.Imaging.ImageFormat]::Jpeg)}
+          if(!$name){Shot;exit}
+          $c=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$name)
+          $all=[Windows.Automation.AutomationElement]::RootElement.FindAll('Descendants',$c)
+          $r=($all|?{$_.Current.ControlType.ProgrammaticName -match 'ListItem|DataItem'}|select -First 1).Current.BoundingRectangle
+          $fx=[int]($r.X+[Math]::Min(40,$r.Width/2));$fy=[int]($r.Y+$r.Height/2);"from $fx,$fy to $x,$y"
+          [M]::SetCursorPos($fx,$fy);Start-Sleep -m 400;[M]::mouse_event(2,0,0,0,0);Start-Sleep -m 300
+          for($i=1;$i -le 40;$i++){[M]::SetCursorPos([int]($fx+($x-$fx)*$i/40),[int]($fy+($y-$fy)*$i/40));[M]::mouse_event(1,0,0,0,0);Start-Sleep -m 25}
+          for($i=0;$i -lt 25;$i++){[M]::SetCursorPos($x+$i%3,$y);[M]::mouse_event(1,1,0,0,0);Start-Sleep -m 50}
+          Shot;[M]::mouse_event(4,0,0,0,0);Start-Sleep -m 300
+          '@ | Set-Content drag.ps1
+          node drag.mjs
+          Stop-Process -Name Chirp -Force -ErrorAction SilentlyContinue
+      - name: Remove it
+        shell: pwsh
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\Chirp\Uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Chirp\Chirp.exe") { throw 'Chirp is still there' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-screens
+          path: smoke/
+
