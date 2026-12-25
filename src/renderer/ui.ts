@@ -3,6 +3,7 @@ import type { DiaryEntry, Language, Platform, PostText } from '../shared/types';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
 import { Bird, type Mood } from './bird';
+import { Shape } from './shape';
 import { MAX_SECONDS, Recorder } from './recorder';
 
 const NAME: Record<Platform, string> = { x: 'X', linkedin: 'LinkedIn' };
@@ -14,9 +15,10 @@ const HOTKEY = isMac ? 'Cmd+Shift+Y' : 'Ctrl+Shift+Y';
 
 const bubble = document.getElementById('bubble')!;
 const bird = new Bird(document.getElementById('bird')!);
+const shape = new Shape(bubble);
 const perch = document.getElementById('perch')!;
 const chirp = window.chirp;
-let nest: NestView = { name: null, nap: false, sink: 0, glass: 0 };
+let nest: NestView = { name: null, nap: false, sink: 0 };
 
 type Child = Node | string | false | null | undefined;
 type Props = Record<string, unknown> & { class?: string; onclick?: (e: MouseEvent) => void };
@@ -476,14 +478,14 @@ function render(s: UiState) {
     // The bubble keeps its content while it shrinks away.
     bubble.classList.add('leaving');
     bubble.inert = true;
-    frost();
     hitTest();
     return;
   }
   const newQuestion = s.view === 'ask' && s.id !== reply?.id && !s.logged;
   afterMount = null;
   const kids = contents(s, before).filter((k): k is Node | string => !!k);
-  bubble.replaceChildren(...kids);
+  bubble.replaceChildren(shape.el, ...kids);
+  shape.draw();
   bubble.dataset.view = s.view;
   bubble.classList.remove('leaving');
   bubble.inert = false;
@@ -497,32 +499,8 @@ function render(s: UiState) {
     if (s.standIn) bird.standIn(s.standIn.text, s.standIn.lang, s.line.length);
     else void bird.say(s.speech, s.line.length);
   }
-  frost();
   hitTest();
 }
-
-// ---- glass -------------------------------------------------------------
-
-let frostUntil = 0;
-let frostFrame = 0;
-
-/** Tells the frosted window where the bubble is, for as long as it may be moving. */
-function frost() {
-  if (!nest.glass) return;
-  frostUntil = performance.now() + 900;
-  cancelAnimationFrame(frostFrame);
-  let last = '';
-  const tick = () => {
-    const { x, y, width, height } = bubble.getBoundingClientRect();
-    const rect = bubble.hidden ? null : { x, y, width, height, opacity: Number(getComputedStyle(bubble).opacity) };
-    const key = JSON.stringify(rect);
-    if (key !== last) chirp.frost(rect);
-    last = key;
-    if (performance.now() < frostUntil) frostFrame = requestAnimationFrame(tick);
-  };
-  tick();
-}
-new ResizeObserver(frost).observe(bubble);
 
 function restart(el: HTMLElement, cls: string) {
   el.classList.remove('arriving', 'changing');
@@ -586,8 +564,6 @@ addEventListener('drop', (e) => {
 chirp.onNest((n) => {
   nest = n;
   document.documentElement.style.setProperty('--sink', `${n.sink}px`);
-  document.documentElement.style.setProperty('--radius', `${n.glass || 24}px`);
-  document.body.classList.toggle('glass', n.glass > 0);
   document.getElementById('nest-name')!.textContent = n.name;
 });
 chirp.onState(render);

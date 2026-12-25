@@ -13,11 +13,7 @@ export interface NestView {
   nap: boolean;
   /** Pixels at the bottom of the window that are behind the Dock. */
   sink: number;
-  /** Corner radius of the frosted window behind the bubble; 0 where there is none. */
-  glass: number;
 }
-/** Where the bubble is right now, for the frosted window behind it. */
-export interface GlassRect { x: number; y: number; width: number; height: number; opacity: number }
 export type ClipboardHolds = 'text' | 'picture';
 
 /** The single state the renderer draws. Main owns it and pushes every change. */
@@ -74,7 +70,6 @@ export interface ChirpApi {
   dropFolder(file: File): void;
   /** Asks the system for the microphone. False when the user has said no. */
   microphone(): Promise<boolean>;
-  frost(r: GlassRect | null): void;
   /** Horizontal distance since the drag began, or null when it ends. */
   drag(dx: number | null): void;
   /** Renderer has loaded and wants the current state. */

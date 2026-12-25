@@ -9,7 +9,7 @@ import { SarvamClient, SarvamError } from '../core/sarvam';
 import type { Brain, Moment } from '../shared/types';
 import { collectContext, gitAvailable, isRepo } from '../watch/git';
 import { Nudger } from '../watch/nudger';
-import { parseAction, parseDrag, parseRect } from './actions';
+import { parseAction, parseDrag } from './actions';
 import { Badge } from './badge';
 import { isAllowedUrl } from './compose';
 import { Controller } from './controller';
@@ -227,7 +227,6 @@ async function start() {
   const fromUs = (e: Electron.IpcMainEvent) => e.senderFrame !== null && e.senderFrame === perch.win.webContents.mainFrame;
   ipcMain.on('chirp:ready', (e) => { if (fromUs(e)) perch.sync(); });
   ipcMain.on('chirp:interactive', (e, on: unknown) => { if (fromUs(e)) perch.setInteractive(on === true); });
-  ipcMain.on('chirp:frost', (e, r: unknown) => { if (fromUs(e)) perch.frost(parseRect(r)); });
   // macOS asks the first time; elsewhere the system has no say.
   ipcMain.handle('chirp:microphone', async () => process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone'));
   ipcMain.on('chirp:drag', (e, dx: unknown) => { if (fromUs(e)) perch.drag(parseDrag(dx)); });

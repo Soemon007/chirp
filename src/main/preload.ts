@@ -8,7 +8,6 @@ const api: ChirpApi = {
   dropFolder: (file) => ipcRenderer.send('chirp:action', { type: 'drop-folder', path: webUtils.getPathForFile(file) }),
   setInteractive: (on) => ipcRenderer.send('chirp:interactive', on),
   microphone: () => ipcRenderer.invoke('chirp:microphone'),
-  frost: (r) => ipcRenderer.send('chirp:frost', r),
   drag: (dx) => ipcRenderer.send('chirp:drag', dx),
   ready: () => ipcRenderer.send('chirp:ready'),
 };
