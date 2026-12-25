@@ -1,8 +1,9 @@
 import type { NestView, UiState } from '../shared/ipc';
-import type { Language, Platform, PostText } from '../shared/types';
+import type { DiaryEntry, Language, Platform, PostText } from '../shared/types';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
 import { Bird, type Mood } from './bird';
+import { MAX_SECONDS, Recorder } from './recorder';
 
 const NAME: Record<Platform, string> = { x: 'X', linkedin: 'LinkedIn' };
 const LIMIT: Record<Platform, number> = { x: X_LIMIT, linkedin: 3000 };
@@ -64,6 +65,177 @@ function nudge(s: View<'nudge'>): Child[] {
       h('span', { class: 'quiet lead' }, 'Post on'), pick('x'), pick('linkedin'),
       h('span', { class: 'gap' }),
       button('Not now', 'plain', () => chirp.send({ type: 'not-now' }))),
+  ];
+}
+
+// ---- one question ------------------------------------------------------
+
+const MIC = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="5.600" y="1.500" width="4.800" height="8" rx="2.400" fill="currentColor"/><path d="M3.200 7.500a4.800 4.800 0 0 0 9.600 0M8 12.300v2.200" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round"/></svg>';
+const micButton = (label: string, cls: string, onclick: () => void) => {
+  const b = button('', `${cls} mic`, onclick);
+  b.innerHTML = MIC;
+  b.append(label);
+  return b;
+};
+
+/** What the user has done with the question so far. It survives news about the same question. */
+let reply: { id: number; typing: boolean; text: string; problem: string | null; recorder: Recorder | null; starting: boolean } | null = null;
+let lastAsk: View<'ask'> | null = null;
+
+function stopListening() {
+  reply?.recorder?.cancel();
+  if (reply) reply.recorder = null;
+}
+
+/** Draws the question again after something changed on this side only. */
+const again = () => { if (current === 'ask' && lastAsk) render({ ...lastAsk, heard: undefined, problem: undefined, canRetry: undefined, phase: lastAsk.phase === 'hearing' ? 'heard' : lastAsk.phase }); };
+
+async function listen() {
+  const mine = reply;
+  if (!mine || mine.recorder || mine.starting) return;
+  bird.hush(); // or it would hear itself
+  mine.starting = true;
+  mine.problem = null;
+  try {
+    if (!(await chirp.microphone())) throw new Error('denied');
+    const recorder = await Recorder.start();
+    if (reply !== mine || current !== 'ask') return recorder.cancel();
+    mine.recorder = recorder;
+  } catch {
+    mine.typing = true;
+    mine.problem = isMac ? "I can't hear you. Allow Chirp in System Settings, Privacy & Security, Microphone. You can also type." : "I can't reach a microphone. You can type instead.";
+  } finally {
+    mine.starting = false;
+  }
+  if (reply === mine) again();
+}
+
+async function finish() {
+  const recorder = reply?.recorder;
+  if (!recorder || !reply) return;
+  const mine = reply;
+  if (recorder.seconds < 0.6) { stopListening(); return again(); }
+  mine.recorder = null;
+  try {
+    chirp.send({ type: 'answer-audio', bytes: await recorder.stop(), mimeType: 'audio/wav' });
+  } catch {
+    mine.typing = true;
+    mine.problem = "That recording didn't work. Say it again, or type it.";
+    again();
+  }
+}
+
+/** Bars that follow the voice, newest on the right. */
+function waves(recorder: Recorder): HTMLElement[] {
+  const bars = Array.from({ length: 34 }, () => h('i'));
+  const clock = h('span', { class: 'clock', role: 'timer' }, '0:00');
+  const heights = bars.map(() => 0);
+  let last = 0;
+  const tick = (t: number) => {
+    if (reply?.recorder !== recorder) return;
+    if (t - last > 55) {
+      last = t;
+      heights.push(recorder.level());
+      heights.shift();
+      bars.forEach((b, i) => { b.style.transform = `scaleY(${(0.1 + 0.9 * heights[i]!).toFixed(3)})`; });
+      const s = Math.floor(recorder.seconds);
+      clock.textContent = `0:${String(s).padStart(2, '0')}`;
+      clock.classList.toggle('ending', s >= MAX_SECONDS - 5);
+      if (recorder.seconds >= MAX_SECONDS) return void finish();
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return [h('div', { class: 'waves', 'aria-hidden': 'true' }, ...bars), clock];
+}
+
+function ask(s: View<'ask'>): Child[] {
+  if (reply?.id !== s.id) {
+    stopListening();
+    reply = { id: s.id, typing: false, text: '', problem: null, recorder: null, starting: false };
+  }
+  lastAsk = s;
+  const mine = reply;
+  if (s.phase === 'heard') mine.typing = true;
+  if (s.heard) mine.text = [mine.text.trim(), s.heard].filter(Boolean).join(' ');
+  const problem = s.problem ?? mine.problem;
+  const top = [
+    h('div', { class: 'row head' }, s.evidence && h('span', { class: 'evidence' }, s.evidence), sample(s.mock), h('span', { class: 'gap' }), closeButton()),
+    h('p', { class: 'line', role: 'status' }, s.line),
+  ];
+
+  if (mine.recorder) {
+    afterMount = () => bubble.querySelector<HTMLElement>('button.primary')?.focus();
+    return [...top, h('div', { class: 'row listening' }, ...waves(mine.recorder)),
+      h('div', { class: 'row foot' }, h('span', { class: 'hint' }, 'Hindi, English or both'), h('span', { class: 'gap' }),
+        button('Cancel', 'plain', () => { stopListening(); again(); }), button('Done', 'primary', () => void finish()))];
+  }
+  if (s.phase === 'hearing') {
+    return [...top, h('div', { class: 'row hearing', role: 'status' }, h('div', { class: 'dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'Writing down what you said')];
+  }
+  if (mine.typing) {
+    const area = h('textarea', { id: 'answer', 'aria-label': 'Your answer', placeholder: 'In your own words. Rough is good.', spellcheck: false, value: mine.text });
+    const save = button('Save', 'primary', () => { if (area.value.trim()) { mine.text = area.value; chirp.send({ type: 'answer', text: area.value }); } });
+    const grow = () => {
+      mine.text = area.value;
+      save.disabled = !area.value.trim();
+      area.style.height = 'auto';
+      area.style.height = `${area.scrollHeight + 4}px`;
+    };
+    area.oninput = grow;
+    area.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save.click(); } };
+    afterMount = () => { grow(); area.focus({ preventScroll: true }); area.setSelectionRange(area.value.length, area.value.length); };
+    return [...top, area,
+      problem && h('p', { class: 'problem', role: 'alert' }, problem),
+      s.pretend && s.heard && h('p', { class: 'hint note' }, "The preview can't turn speech into text, so this answer is made up. Change it to your own words and see them in the post."),
+      h('div', { class: 'row foot' }, micButton(mine.text ? 'Say more' : 'Speak', 'secondary', () => void listen()),
+        s.canRetry && button('Try again', 'secondary', () => chirp.send({ type: 'hear-again' })), h('span', { class: 'gap' }), save)];
+  }
+  if (s.logged) afterMount = () => bubble.querySelector<HTMLElement>('button.primary')?.focus();
+  return [...top,
+    h('div', { class: 'row' }, micButton('Speak', 'primary', () => void listen()),
+      button('Type', 'secondary tall', () => { mine.typing = true; chirp.send({ type: 'typing' }); again(); }),
+      h('span', { class: 'gap' }), button('Not now', 'plain', () => chirp.send({ type: 'not-now' }))),
+    s.logged && s.waiting > 0 && h('div', { class: 'row links' },
+      button('Write a post', 'link', () => chirp.send({ type: 'write-post' })), button('Open diary', 'link', () => chirp.send({ type: 'open-diary' }))),
+  ];
+}
+
+function saved(s: View<'saved'>): Child[] {
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, s.line), h('span', { class: 'gap' }), closeButton()),
+    h('div', { class: 'row foot' }, button('Write a post', 'primary', () => chirp.send({ type: 'write-post' })),
+      button('Open diary', 'secondary tall', () => chirp.send({ type: 'open-diary' })), h('span', { class: 'gap' }), button('Later', 'plain', () => chirp.send({ type: 'close' }))),
+  ];
+}
+
+const day = new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' });
+const clockTime = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' });
+function when(iso: string): string {
+  const at = new Date(iso);
+  return `${at.toDateString() === new Date().toDateString() ? 'Today' : day.format(at)}, ${clockTime.format(at)}`;
+}
+
+function diary(s: View<'diary'>): Child[] {
+  const entry = (e: DiaryEntry) => {
+    const remove = button('Delete', 'link quiet', () => {
+      if (remove.dataset.sure) return chirp.send({ type: 'forget', id: e.id });
+      remove.dataset.sure = 'yes';
+      remove.textContent = 'Delete for good?';
+      remove.onblur = () => { delete remove.dataset.sure; remove.textContent = 'Delete'; };
+    });
+    return h('li', { class: `entry ${e.kind}` },
+      h('div', { class: 'row' }, h('span', { class: 'quiet when' }, when(e.at)), e.evidence && h('span', { class: 'evidence', title: e.evidence }, e.evidence), h('span', { class: 'gap' }),
+        e.postedAt ? h('span', { class: 'quiet' }, 'posted') : false, remove),
+      h('p', { class: 'quiet asked' }, e.question),
+      h('p', { class: 'answer' }, e.answer));
+  };
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title' }, 'Build diary'), h('span', { class: 'gap' }), closeButton()),
+    s.entries.length ? h('ul', { class: 'entries', tabIndex: 0, 'aria-label': 'Entries, newest first' }, ...s.entries.map(entry))
+      : h('p', { class: 'body' }, "Nothing yet. I'll ask when something happens, or click me to tell me yourself."),
+    h('div', { class: 'row foot' }, h('span', { class: 'hint' }, 'Kept on this computer, outside your project.'), h('span', { class: 'gap' }),
+      s.waiting > 0 && button('Write a post', 'primary', () => chirp.send({ type: 'write-post' }))),
   ];
 }
 
@@ -174,7 +346,9 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
     area,
     picturePart(s),
     !s.choices && h('div', { class: 'meta' },
-      shown.length > 0 && h('div', { class: 'from' }, h('span', { class: 'quiet' }, 'From'),
+      s.quotes.length > 0 && h('div', { class: 'from' }, h('span', { class: 'quiet' }, 'You said'),
+        h('ul', {}, ...s.quotes.slice(-2).map((q) => h('li', { title: q }, `“${q}”`)), s.quotes.length > 2 && h('li', { class: 'quiet' }, `and ${s.quotes.length - 2} more`))),
+      shown.length > 0 && h('div', { class: 'from' }, h('span', { class: 'quiet' }, s.quotes.length ? 'Commits' : 'From'),
         h('ul', {}, ...shown.map((c) => h('li', { title: c.subject }, h('code', {}, c.shortHash), ' ', c.subject)),
           more > 0 && h('li', { class: 'quiet' }, `and ${more} more`))),
       h('details', {}, h('summary', {}, 'What was sent'), h('p', {}, s.sentSummary))),
@@ -265,7 +439,7 @@ function error(s: View<'error'>): Child[] {
 
 const MOOD: Record<UiState['view'], Mood> = {
   hidden: 'away', // or asleep, see below
-  setup: 'idle', nudge: 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
+  setup: 'idle', nudge: 'idle', ask: 'idle', saved: 'happy', diary: 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
 };
 let afterMount: (() => void) | null = null;
 let current: UiState['view'] = 'hidden';
@@ -274,6 +448,9 @@ function contents(s: Exclude<UiState, { view: 'hidden' }>, before: UiState['view
   switch (s.view) {
     case 'setup': return setup(s);
     case 'nudge': return nudge(s);
+    case 'ask': return ask(s);
+    case 'saved': return saved(s);
+    case 'diary': return diary(s);
     case 'drafting': return drafting(s);
     case 'draft': return draft(s, before === 'draft');
     case 'opened': return opened(s);
@@ -292,7 +469,8 @@ function render(s: UiState) {
   waiting = s.view === 'setup' && !s.folder;
   if (s.view === 'nudge') bubble.dataset.level = String(s.level);
   else if (s.view !== 'hidden') delete bubble.dataset.level;
-  if (s.view !== 'nudge') bird.hush();
+  if (s.view !== 'ask') { stopListening(); reply = null; lastAsk = null; }
+  if (s.view !== 'nudge' && !(s.view === 'ask' && s.phase === 'question' && reply?.id === s.id)) bird.hush();
 
   if (s.view === 'hidden') {
     // The bubble keeps its content while it shrinks away.
@@ -302,6 +480,7 @@ function render(s: UiState) {
     hitTest();
     return;
   }
+  const newQuestion = s.view === 'ask' && s.id !== reply?.id && !s.logged;
   afterMount = null;
   const kids = contents(s, before).filter((k): k is Node | string => !!k);
   bubble.replaceChildren(...kids);
@@ -313,7 +492,8 @@ function render(s: UiState) {
   else if (before === s.view && s.view !== 'nudge') bubble.classList.remove('arriving', 'changing');
   else restart(bubble, 'changing');
   (afterMount as (() => void) | null)?.();
-  if (s.view === 'nudge') {
+  if (s.view === 'ask') bird.mood(reply?.recorder ? 'listening' : s.phase === 'hearing' ? 'thinking' : 'idle');
+  if (s.view === 'nudge' || newQuestion) {
     if (s.standIn) bird.standIn(s.standIn.text, s.standIn.lang, s.line.length);
     else void bird.say(s.speech, s.line.length);
   }
@@ -369,7 +549,8 @@ addEventListener('mouseup', (e) => { pointer = { x: e.clientX, y: e.clientY }; h
 document.documentElement.addEventListener('mouseleave', (e) => { if (!e.buttons) { pointer = null; hitTest(); } });
 
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && current !== 'hidden') chirp.send({ type: 'close' });
+  // Half an answer is not thrown away by a stray key.
+  if (e.key === 'Escape' && current !== 'hidden' && !(current === 'ask' && (reply?.text.trim() || reply?.recorder))) chirp.send({ type: 'close' });
 });
 
 // ---- moving it along the edge, waking it, giving it a folder ------------

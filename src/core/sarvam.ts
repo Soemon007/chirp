@@ -1,4 +1,4 @@
-import type { Speech } from '../shared/types';
+import type { Recording, Speech } from '../shared/types';
 
 const BASE = 'https://api.sarvam.ai';
 const RETRYABLE = new Set([429, 502, 503]);
@@ -112,6 +112,19 @@ export class SarvamClient {
     return { mimeType: 'audio/mpeg', base64 };
   }
 
+  /** Saaras: what was said, Hindi words in Roman letters. The clip may be 30 seconds at most. */
+  async transcribe(r: Recording, names: string[] = [], timeoutMs = 30_000): Promise<string> {
+    const form = new FormData();
+    form.append('file', new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mimeType }), 'answer.wav');
+    form.append('model', 'saaras:v4');
+    form.append('mode', 'translit');
+    const keyterms = [...new Set(names.map((n) => n.trim()).filter((n) => n && n.length <= 64))].slice(0, 50);
+    if (keyterms.length) form.append('keyterms', JSON.stringify(keyterms));
+    const res = await this.#post('/speech-to-text', form, timeoutMs);
+    if (typeof res?.transcript !== 'string') throw new SarvamError('Sarvam STT: no transcript', 0, 'bad_output');
+    return res.transcript.trim();
+  }
+
   async #post(path: string, body: object, timeoutMs: number, headers: Record<string, string> = {}): Promise<any> {
     // fetch quotes an illegal header value in its own error, so catch a mangled key before it gets there.
     if (!/^[\x21-\x7e]+$/.test(this.#key)) throw new SarvamError('Malformed API key', 403, 'bad_key');
@@ -123,8 +136,9 @@ export class SarvamClient {
       try {
         const res = await doFetch(BASE + path, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'api-subscription-key': this.#key, ...headers },
-          body: JSON.stringify(body),
+          // fetch sets the multipart boundary itself.
+          headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'api-subscription-key': this.#key, ...headers },
+          body: body instanceof FormData ? body : JSON.stringify(body),
           signal: AbortSignal.timeout(timeoutMs),
         });
         status = res.status;

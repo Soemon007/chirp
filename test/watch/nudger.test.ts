@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityContext, Brain, Tone, Trigger } from '../../src/shared/types';
-import { EMPTY_STORE, Nudger, type Nudge, type NudgeStore } from '../../src/watch/nudger';
+import { EMPTY_STORE, Nudger, type Nudge, type NudgeStore, type Question } from '../../src/watch/nudger';
 import type { ProjectWatcher } from '../../src/watch/watcher';
 import { sleep, TestRepo } from './helpers';
 
@@ -25,6 +25,8 @@ async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: n
     decide: async (c) => (decided.push(c), { nudge: true, probability: 1 }),
     line: async (_c, tone) => (tones.push(tone), { text: 'Post?', spoken: 'Post?' }),
     speak: async () => null,
+    ask: async (m) => ({ text: `${m.kind}?`, spoken: '' }),
+    transcribe: async () => '',
     draft: async () => ({ posts: { hinglish: null, english: null }, sourceCommits: [] }),
     ...over.brain,
   };
@@ -37,9 +39,11 @@ async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: n
   const nudges: Nudge[] = [];
   const problems: Error[] = [];
   n.on('nudge', (x) => nudges.push(x));
+  const questions: Question[] = [];
+  n.on('question', (x) => questions.push(x));
   n.on('problem', (e) => problems.push(e));
   if (over.start !== false) await n.start();
-  return { n, watcher, nudges, problems, decided, tones, state: () => state };
+  return { n, watcher, questions, nudges, problems, decided, tones, state: () => state };
 }
 const subjects = (n?: Nudge) => n?.ctx.commits.map((c) => c.subject);
 
@@ -48,7 +52,7 @@ describe('Nudger', () => {
     const r = new TestRepo();
     const root = r.commit('old');
     const t = await setup(r);
-    expect(t.state()).toEqual({ lastNudgeAt: null, lastSeenHash: root, lastPostHash: root, asked: 0 });
+    expect(t.state()).toEqual({ lastNudgeAt: null, lastSeenHash: root, lastPostHash: root, asked: 0, lastQuestionAt: null });
     const next = r.commit('new');
     t.watcher.fire('commit');
     await vi.waitFor(() => expect(t.nudges).toHaveLength(1), 3000);
@@ -56,6 +60,23 @@ describe('Nudger', () => {
     expect(t.nudges[0]).toMatchObject({ line: 'Post?', speech: null });
     expect(t.state().lastSeenHash).toBe(next);
     expect(t.state().lastNudgeAt).not.toBeNull();
+  });
+
+  it('asks about an undone approach instead of nudging, and not twice in a row', async () => {
+    const r = new TestRepo();
+    const text = (w: string) => Array.from({ length: 12 }, (_, i) => `${w} ${i}`).join('\n');
+    r.commit('Start', { 'a.ts': text('one') });
+    r.commit('Poll every minute', { 'a.ts': text('two') });
+    const t = await setup(r);
+    r.commit('Back to alarms', { 'a.ts': text('one') });
+    t.watcher.fire('commit');
+    await vi.waitFor(() => expect(t.questions).toHaveLength(1), 3000);
+    expect(t.questions[0]).toMatchObject({ line: 'reverted?', moment: { abandoned: 'Poll every minute' } });
+    r.commit('Poll again', { 'a.ts': text('two') });
+    t.watcher.fire('commit');
+    await sleep(600);
+    expect(t.questions).toHaveLength(1);
+    expect(t.nudges).toHaveLength(0); // the post waits for the nudge cooldown
   });
 
   it('resets a saved hash that belongs to another folder', async () => {

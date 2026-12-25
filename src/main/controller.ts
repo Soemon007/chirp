@@ -1,9 +1,12 @@
 import type { ClipboardHolds, PictureChoice, PictureView, StandInVoice, UiAction, UiState } from '../shared/ipc';
-import type { ActivityContext, Brain, Drafts, Language, Platform, Speech } from '../shared/types';
+import { evidence } from '../core/moments';
+import type { ActivityContext, Brain, DiaryEntry, Drafts, Language, Moment, Platform, Recording, Speech } from '../shared/types';
 import { planOpen } from './compose';
 import { sentSummary } from './summary';
 
 export interface Nudge { ctx: ActivityContext; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3 }
+
+export interface Question { moment: Moment; line: string; speech: Speech | null; standIn?: StandInVoice }
 
 /** A screenshot. The camera keeps the full-size image; this is the handle to it. */
 export type Picture = PictureView;
@@ -26,20 +29,38 @@ export interface ControllerDeps {
   posted(): void;
   /** Asks the watcher for a nudge right now. */
   forceNudge(): Promise<void>;
+  diary(): { all(): DiaryEntry[]; waiting(): DiaryEntry[]; add(e: Omit<DiaryEntry, 'id' | 'at' | 'postedAt'>): void; forget(id: string): void; posted(ids: string[]): void };
+  /** Recent work, for a post the user asks for. */
+  recentWork(): Promise<ActivityContext>;
+  /** The picture for such a post, if there is one. */
+  postPicture(): Picture | null;
+  /** Project words that are easy to mishear. */
+  names(moment: Moment): string[];
   /** Used for the setup view. */
   setup(): { hasKey: boolean; folder: string | null; pretend?: boolean };
 }
 
+const SAVED_MS = 9_000;
 const OPENED_MS = 7_000;
 const PASTE_MS = 14_000;
 /** Long enough to go to the browser, paste, and come back for the other half. */
 const PICTURE_MS = 90_000;
+
+export function savedLine(waiting: number, language: Language): string {
+  if (language === 'english') return waiting === 1 ? 'Got it. One story in the diary.' : `Got it. ${waiting} stories in the diary.`;
+  return waiting === 1 ? 'Likh liya! Diary mein ek kahani hai.' : `Likh liya! Diary mein ${waiting} kahaniyan hain.`;
+}
 
 /** Owns the UI state. Every change bumps `turn`; async work checks it before touching the screen. */
 export class Controller {
   state: UiState = { view: 'hidden' };
   private turn = 0;
   private nudge: Nudge | null = null;
+  private question: Question | null = null;
+  private questionId = 0;
+  private recording: Recording | null = null;
+  /** The diary entries the current drafts were written from. */
+  private used: DiaryEntry[] = [];
   private drafts: Drafts | null = null;
   private picture: Picture | null = null;
   private choices: PictureChoice[] | null = null;
@@ -53,13 +74,83 @@ export class Controller {
 
   /** Returns false when the user is in the middle of something the nudge must not replace. */
   onNudge(n: Nudge, picture: Picture | null = null): boolean {
-    if (!['hidden', 'nudge', 'error', 'opened'].includes(this.state.view)) return false;
+    if (!['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view)) return false;
     this.nudge = n;
     this.drafts = null;
     this.picture = picture;
     this.choices = null;
     this.show({ view: 'nudge', line: n.line, speech: n.speech, level: n.level, mock: this.deps.brain().isMock, ...(n.standIn ? { standIn: n.standIn } : {}) });
     return true;
+  }
+
+  /** Like a nudge, it never replaces something the user is in the middle of. A question the user asked for replaces a question. */
+  onQuestion(q: Question): boolean {
+    if (!['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view)) return false;
+    this.question = q;
+    this.questionId++;
+    this.recording = null;
+    this.showQuestion('question');
+    return true;
+  }
+
+  private showQuestion(phase: 'question' | 'hearing' | 'heard', more: { heard?: string; problem?: string; canRetry?: boolean } = {}): number {
+    const { line, speech, standIn, moment } = this.question!;
+    return this.show({
+      view: 'ask', id: this.questionId, line, speech, evidence: evidence(moment), mock: this.deps.brain().isMock, logged: moment.kind === 'logged',
+      phase, waiting: this.deps.diary().waiting().length, ...(standIn ? { standIn } : {}), ...(this.deps.setup().pretend ? { pretend: true } : {}), ...more,
+    });
+  }
+
+  private async hear() {
+    const { recording, question } = this;
+    if (!recording || !question) return;
+    const turn = this.showQuestion('hearing');
+    try {
+      const heard = await this.deps.brain().transcribe(recording, this.deps.names(question.moment));
+      if (turn !== this.turn) return;
+      if (heard) this.recording = null;
+      this.showQuestion('heard', heard ? { heard } : { problem: "I didn't catch any words. Say it again, or type it." });
+    } catch (e) {
+      // The recording is kept, so that nobody has to say it twice.
+      if (turn === this.turn) this.showQuestion('heard', { problem: this.deps.friendly(e), canRetry: true });
+    }
+  }
+
+  private answer(text: string) {
+    const { moment, line } = this.question!;
+    const diary = this.deps.diary();
+    try {
+      diary.add({ kind: moment.kind, evidence: evidence(moment), question: line, answer: text, commit: 'commit' in moment ? moment.commit : null });
+    } catch {
+      this.showQuestion('heard', { problem: "I couldn't save that to the diary. Check that the disk isn't full, then save again." });
+      return;
+    }
+    this.question = null;
+    this.recording = null;
+    const waiting = diary.waiting().length;
+    const shown = this.show({ view: 'saved', line: savedLine(waiting, this.deps.language()), waiting });
+    this.timer = setTimeout(() => { if (shown === this.turn) this.hide(); }, SAVED_MS);
+  }
+
+  showDiary() {
+    const diary = this.deps.diary();
+    this.show({ view: 'diary', entries: diary.all().reverse(), waiting: diary.waiting().length });
+  }
+
+  /** The user wants a post now, without a nudge first. */
+  async writePost() {
+    const turn = this.show({ view: 'drafting', platform: this.platform, mock: this.deps.brain().isMock });
+    try {
+      const ctx = await this.deps.recentWork();
+      if (turn !== this.turn) return;
+      this.nudge = { ctx, line: '', speech: null, level: 0 };
+      this.drafts = null;
+      this.picture = this.deps.postPicture();
+      this.choices = null;
+      await this.write(this.platform);
+    } catch (e) {
+      if (turn === this.turn) this.showError(e, () => void this.writePost());
+    }
   }
 
   showSetup(error?: string) {
@@ -87,8 +178,30 @@ export class Controller {
   }
 
   /** Folders, the key and waking the bird need Electron, so main handles those. */
-  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' }>): void {
+  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' }>): void {
     switch (a.type) {
+      case 'answer':
+        if (this.state.view === 'ask') this.answer(a.text);
+        return;
+      case 'answer-audio':
+        if (this.state.view !== 'ask' || this.state.phase === 'hearing') return;
+        this.recording = { bytes: a.bytes, mimeType: a.mimeType };
+        void this.hear();
+        return;
+      case 'hear-again':
+        if (this.state.view === 'ask' && this.state.phase === 'heard') void this.hear();
+        return;
+      case 'write-post':
+        void this.writePost();
+        return;
+      case 'open-diary':
+        this.showDiary();
+        return;
+      case 'forget':
+        if (this.state.view !== 'diary') return;
+        try { this.deps.diary().forget(a.id); } catch (e) { return this.showError(e); }
+        this.showDiary();
+        return;
       case 'choose':
         if (this.nudge) void this.write(a.platform);
         return;
@@ -131,8 +244,10 @@ export class Controller {
     const brain = this.deps.brain();
     const turn = this.show({ view: 'drafting', platform, mock: brain.isMock });
     try {
-      const drafts = await brain.draft(nudge.ctx);
+      const diary = this.deps.diary().waiting();
+      const drafts = await brain.draft(nudge.ctx, diary);
       if (turn !== this.turn) return;
+      this.used = diary;
       this.drafts = drafts;
       this.showDraft(drafts);
     } catch (e) {
@@ -160,7 +275,8 @@ export class Controller {
     this.show({
       view: 'draft', platform: this.platform, drafts, mock,
       commits: ctx.commits.filter((c) => drafts.sourceCommits.includes(c.shortHash)),
-      sentSummary: sentSummary(ctx, mock),
+      quotes: this.used.map((e) => e.answer),
+      sentSummary: sentSummary(ctx, mock, this.used.length),
       language: this.deps.language(), picture: this.picture, choices: this.choices,
     });
   }
@@ -182,6 +298,7 @@ export class Controller {
       return;
     }
     this.deps.posted();
+    try { this.deps.diary().posted(this.used.map((e) => e.id)); } catch { /* At worst they are offered for the next post too. */ }
     if (turn !== this.turn) return;
     // X's link is documented and carries the text, so the clipboard is free for the screenshot.
     // Everywhere else the text stays until the user asks for the picture.

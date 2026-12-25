@@ -1,9 +1,13 @@
 import { EventEmitter } from 'node:events';
-import { pushiness, type ActivityContext, type Brain, type Language, type Speech, type Tone, type Trigger } from '../shared/types';
+import { basename } from 'node:path';
+import { pushiness, type ActivityContext, type Brain, type Language, type Moment, type Speech, type Tone, type Trigger } from '../shared/types';
 import { collectContext, commitExists, countOwnCommits, headHash } from './git';
+import { MomentSpotter } from './moments';
 import { ProjectWatcher } from './watcher';
 
 const DEFAULT_COOLDOWN_MS = 2 * 60 * 60_000;
+/** Between two questions. A moment that falls inside it is let go: asked later, it would no longer be fresh. */
+const QUESTION_COOLDOWN_MS = 30 * 60_000;
 
 export interface NudgeStore {
   lastNudgeAt: number | null;
@@ -12,9 +16,10 @@ export interface NudgeStore {
   lastPostHash: string | null;
   /** Nudges since then. */
   asked: number;
+  lastQuestionAt: number | null;
 }
 
-export const EMPTY_STORE: NudgeStore = { lastNudgeAt: null, lastSeenHash: null, lastPostHash: null, asked: 0 };
+export const EMPTY_STORE: NudgeStore = { lastNudgeAt: null, lastSeenHash: null, lastPostHash: null, asked: 0, lastQuestionAt: null };
 
 export interface Nudge {
   ctx: ActivityContext;
@@ -24,13 +29,24 @@ export interface Nudge {
   level: 0 | 1 | 2 | 3;
 }
 
+export interface Question {
+  moment: Moment;
+  line: string;
+  speech: Speech | null;
+}
+
 export interface NudgerOptions {
   repoPath: string;
   /** Read on every evaluation, so a new API key applies at once. */
   brain: () => Brain;
   /** Read on every evaluation. */
   language?: () => Language;
+  /** Diary answers waiting for a post. */
+  moments?: () => number;
   cooldownMs?: number;
+  questionCooldownMs?: number;
+  /** How long a results file has to stay unchanged before Chirp asks about it. */
+  settleMs?: number;
   store: { get(): NudgeStore; set(s: NudgeStore): void };
   now?: () => number;
   watcher?: Pick<ProjectWatcher, 'on' | 'off' | 'start' | 'stop'>;
@@ -39,11 +55,15 @@ export interface NudgerOptions {
 const RANK: Record<Trigger, number> = { 'edit-burst': 0, commit: 1, forced: 2 };
 const stronger = (a: Trigger | null, b: Trigger): Trigger => (a && RANK[a] > RANK[b] ? a : b);
 
-/** Decides when to nudge. Emits 'nudge' and 'problem'. */
-export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
+/** Decides when to ask and when to nudge. Emits 'question', 'nudge' and 'problem'. */
+export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge]; problem: [Error] }> {
   private readonly repoPath: string;
   private readonly cooldownMs: number;
+  private readonly questionCooldownMs: number;
   private readonly now: () => number;
+  private readonly spotter: MomentSpotter;
+  /** HEAD when moments were last looked for. */
+  private spottedAt: string | null = null;
   private readonly watcher: Pick<ProjectWatcher, 'on' | 'off' | 'start' | 'stop'>;
 
   private started = false;
@@ -59,7 +79,9 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
     super();
     this.repoPath = opts.repoPath;
     this.cooldownMs = opts.cooldownMs ?? DEFAULT_COOLDOWN_MS;
+    this.questionCooldownMs = opts.questionCooldownMs ?? QUESTION_COOLDOWN_MS;
     this.now = opts.now ?? Date.now;
+    this.spotter = new MomentSpotter(opts.repoPath, (m) => void this.wonder(m), opts.settleMs, this.now);
     this.watcher = opts.watcher ?? new ProjectWatcher(opts.repoPath);
   }
 
@@ -68,12 +90,14 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
     this.started = true;
     const session = this.session;
     this.watcher.on('activity', this.onActivity);
+    this.watcher.on('saved', this.onSaved);
     this.watcher.on('error', this.onProblem);
     try {
       const saved = this.opts.store.get();
       const known = saved.lastSeenHash !== null && (await commitExists(this.repoPath, saved.lastSeenHash));
-      const head = known ? null : await headHash(this.repoPath);
+      const head = await headHash(this.repoPath);
       if (session !== this.session) return;
+      this.spottedAt = head;
       // First start for this folder: old history is not news.
       const seen = known ? saved.lastSeenHash : head;
       if (!known || !saved.lastPostHash) this.opts.store.set({ ...saved, lastSeenHash: seen, lastPostHash: saved.lastPostHash ?? seen });
@@ -89,7 +113,9 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
     this.queued = null;
     this.clearWaiting();
     this.watcher.off('activity', this.onActivity);
+    this.watcher.off('saved', this.onSaved);
     this.watcher.off('error', this.onProblem);
+    this.spotter.stop();
     this.watcher.stop();
   }
 
@@ -105,7 +131,57 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
     this.opts.store.set({ ...s, lastPostHash: head ?? s.lastPostHash, asked: 0 });
   }
 
-  private readonly onActivity = ({ trigger }: { trigger: Trigger }): void => void this.request(trigger);
+  /** The question for a user who came to tell something. */
+  async askFor(moment: Moment): Promise<Question> {
+    const brain = this.opts.brain();
+    const language = this.opts.language?.() ?? 'hinglish';
+    const line = await brain.ask(moment, basename(this.repoPath), language);
+    const speech = await brain.speak(line, language).catch(() => null);
+    return { moment, line: line.text, speech };
+  }
+
+  private readonly onSaved = (paths: string[]): void => this.spotter.saved(paths);
+
+  private readonly onActivity = ({ trigger }: { trigger: Trigger }): void => {
+    if (trigger !== 'commit') return void this.request(trigger);
+    void this.lookBack().then((asked) => {
+      // Two interruptions for one commit is one too many. The post can wait until the nudge cooldown is over;
+      // without a cooldown the commit comes along with the next one.
+      if (!asked || this.cooldownMs > 0) return this.request(trigger);
+    });
+  };
+
+  /** Is there something to ask about the commits that just landed? */
+  private async lookBack(): Promise<boolean> {
+    try {
+      const since = this.spottedAt;
+      this.spottedAt = await headHash(this.repoPath);
+      const moment = await this.spotter.committed(since);
+      return moment !== null && (await this.wonder(moment));
+    } catch (err) {
+      this.onProblem(err);
+      return false;
+    }
+  }
+
+  private async wonder(moment: Moment): Promise<boolean> {
+    if (!this.started) return false;
+    const { session } = this;
+    const last = this.opts.store.get().lastQuestionAt;
+    // Never negative for long: the clock may have been set back.
+    if (last !== null && Math.abs(this.now() - last) < this.questionCooldownMs) return false;
+    const at = this.now();
+    this.opts.store.set({ ...this.opts.store.get(), lastQuestionAt: at, lastNudgeAt: at });
+    try {
+      const question = await this.askFor(moment);
+      if (session !== this.session) return false;
+      this.emit('question', question);
+      return true;
+    } catch (err) {
+      this.onProblem(err);
+      return false;
+    }
+  }
 
   private readonly onProblem = (err: unknown): void => {
     this.emit('problem', err instanceof Error ? err : new Error(String(err)));
@@ -154,7 +230,7 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
 
     const { asked, lastPostHash } = this.opts.store.get();
     const unposted = lastPostHash ? await countOwnCommits(this.repoPath, lastPostHash) : null;
-    const tone: Tone = { language: this.opts.language?.() ?? 'hinglish', asked, unposted };
+    const tone: Tone = { language: this.opts.language?.() ?? 'hinglish', asked, unposted, moments: this.opts.moments?.() ?? 0 };
     const line = await brain.line(ctx, tone);
     const speech = await brain.speak(line, tone.language).catch((err: unknown) => {
       this.onProblem(err);

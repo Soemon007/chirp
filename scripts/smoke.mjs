@@ -107,6 +107,33 @@ try {
   console.log(`Screenshot next to the draft: ${shot ? 'yes' : 'no'}`);
   await click('English');
   if ((await run(`document.getElementById('post').value`)) === text) throw new Error('Switching to English did not change the draft');
+
+  // Undo something that was built, and the bird asks about that instead.
+  await click('Hinglish');
+  await run(`document.querySelector('.close').click()`);
+  await sleep(700);
+  const file = join(repo, 'poll.txt');
+  const lines = (word) => Array.from({ length: 12 }, (_, i) => `${word} ${i}`).join('\n');
+  for (const [word, message] of [['alarm', 'Use alarms'], ['poll', 'Poll every minute']]) { writeFileSync(file, lines(word)); git('add', '-A'); commit(message); await sleep(4000); }
+  await run(`chirp.send({ type: 'close' })`);
+  await sleep(700);
+  writeFileSync(file, lines('alarm'));
+  git('add', '-A');
+  commit('Back to alarms');
+  await view('ask');
+  const question = await run(`document.querySelector('.line').textContent`);
+  console.log(`Question: ${question}`);
+  if (!question.startsWith('"Poll every minute" hata diya')) throw new Error('That is not about the undone work');
+  await picture('4-question');
+  await click('Type');
+  await run(`(() => { const a = document.getElementById('answer'); a.value = 'Polling ne battery kha li.'; a.oninput(); })()`);
+  await click('Save');
+  await view('saved');
+  await click('Write a post');
+  await view('draft');
+  await picture('5-from-the-diary');
+  if (!(await run(`document.getElementById('post').value`)).includes('Polling ne battery kha li.')) throw new Error('The answer is not in the draft');
+  if (git('status', '--porcelain').toString()) throw new Error('Chirp left something in the project');
   console.log('Smoke test passed');
 } finally {
   app.kill();

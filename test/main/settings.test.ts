@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { EMPTY_STORE } from '../../src/watch/nudger';
 import { DEFAULT_SUFFIX, Settings, type KeyVault } from '../../src/main/settings';
 
-const store = { lastNudgeAt: 5, lastSeenHash: 'abc', lastPostHash: 'def', asked: 2 };
+const store = { lastNudgeAt: 5, lastSeenHash: 'abc', lastPostHash: 'def', asked: 2, lastQuestionAt: 7 };
 
 let dir: string;
 let file: string;

@@ -149,6 +149,37 @@ async function readCommits(cwd: string, range: string[], scope: string[]): Promi
   return commits;
 }
 
+/** One commit with the state of each file before and after it. Null is "not there". */
+export interface Change {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  files: { path: string; from: string | null; to: string | null; added: number; deleted: number }[];
+}
+
+/** The last commits, newest first, with file states, so that a return to an earlier state can be seen. */
+export async function recentChanges(repoPath: string, max = 60): Promise<Change[]> {
+  const r = await git(repoPath, ['log', `-${max}`, '--no-merges', '--raw', '--numstat', '--no-abbrev', '--no-renames', '--relative',
+    '--encoding=UTF-8', '--no-ext-diff', '--no-textconv', '-z', '--format=%x1e%H%x1f%h%x1f%s%x1f', 'HEAD', '--']);
+  if (r.code !== 0) return [];
+  const blob = (h: string) => (/^0+$/.test(h) ? null : h);
+  return r.stdout.split('\x1e').slice(1).flatMap((record) => {
+    const [hash, shortHash, subject, rest] = record.split('\x1f');
+    if (!hash || !shortHash || rest === undefined) return [];
+    const lines = new Map(parseNumstat(rest).map((f) => [f.path, f]));
+    const files = [...rest.matchAll(/:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) [A-Z]\d*\0([^\0]+)/g)].map(([, from, to, path]) => ({
+      path: path!, from: blob(from!), to: blob(to!), added: lines.get(path!)?.added ?? 0, deleted: lines.get(path!)?.deleted ?? 0,
+    }));
+    return [{ hash, shortHash, subject: subject ?? '', files }];
+  });
+}
+
+/** A file as it was last committed, or null. */
+export async function fileAtHead(repoPath: string, path: string): Promise<string | null> {
+  const r = await git(repoPath, ['show', '--no-textconv', `HEAD:./${path}`]);
+  return r.code === 0 ? r.stdout : null;
+}
+
 async function commitsSince(cwd: string, since: string | null, max: number, scope: string[]): Promise<Commit[]> {
   const known =
     since !== null && isHash(since) &&

@@ -13,6 +13,9 @@ export interface TrayView {
 
 export interface TrayActions {
   summon(): void;
+  nudge(): void;
+  writePost(): void;
+  openDiary(): void;
   pickFolder(): void;
   editKey(): void;
   togglePause(): void;
@@ -28,6 +31,12 @@ const languages = (language: Language, actions: TrayActions) =>
 
 const napping = (nap: boolean, actions: TrayActions) =>
   ({ label: process.platform === 'darwin' ? 'Nap on the Dock' : 'Nap on the taskbar', type: 'checkbox' as const, checked: nap, click: actions.toggleNap });
+
+const telling = (actions: TrayActions) => [
+  { label: 'Tell Chirp something', accelerator: 'CommandOrControl+Shift+Y', registerAccelerator: false, click: actions.summon },
+  { label: 'Open the build diary', click: actions.openDiary },
+  { label: 'Write a post now', click: actions.writePost },
+];
 
 export class ChirpTray {
   private readonly tray: Tray;
@@ -50,7 +59,8 @@ export class ChirpTray {
     this.menu = Menu.buildFromTemplate([
       { label: 'Chirp preview, sample text only', enabled: false },
       { type: 'separator' },
-      { label: 'Call the bird', accelerator: 'CommandOrControl+Shift+Y', registerAccelerator: false, click: actions.summon },
+      ...telling(actions),
+      { label: 'Skip to the next scene', click: actions.nudge },
       { label: 'Start over', click: actions.startOver },
       { type: 'separator' },
       { label: 'Language', submenu: languages(language, actions) },
@@ -70,7 +80,8 @@ export class ChirpTray {
       { label: status.replaceAll('&', '&&'), enabled: false },
       ...(problem ? [{ label: problem.replaceAll('&', '&&'), enabled: false }] : []),
       { type: 'separator' },
-      { label: 'Nudge me now', accelerator: 'CommandOrControl+Shift+Y', registerAccelerator: false, click: actions.summon },
+      ...telling(actions),
+      { label: 'Nudge me now', click: actions.nudge },
       { label: paused ? 'Resume' : 'Pause', enabled: !!folder, click: actions.togglePause },
       { type: 'separator' },
       { label: 'Language', submenu: languages(language, actions) },
