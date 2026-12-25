@@ -1,5 +1,5 @@
 /**
- * Runs the real app in sample mode against a throwaway repo, commits, and follows a nudge through to the
+ * Runs the real app in sample mode, first as a new user, then against a throwaway repo, commits, and follows a nudge through to the
  * draft and the clipboard. Saves what it saw in smoke/. Stops before opening X, so nothing leaves the machine.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -33,13 +33,16 @@ git('config', 'user.email', 'smoke@example.com');
 commit('Start');
 writeFileSync(join(data, 'settings.json'), JSON.stringify({ folder: repo, replay: true }));
 
+/** CHIRP_EXE: an installed Chirp, instead of the one in this folder. */
+const installed = process.env.CHIRP_EXE;
 const root = process.platform === 'linux' && process.getuid() === 0;
-const electron = createRequire(import.meta.url)('electron');
-const app = spawn(electron, ['.', '--mock', `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, ...(root ? ['--no-sandbox'] : [])],
+const electron = installed ? null : createRequire(import.meta.url)('electron');
+const start = (profile) => spawn(installed || electron, [...(installed ? [] : ['.']), '--mock', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, ...(root ? ['--no-sandbox'] : [])],
   { stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: '', CHIRP_CLIPS: join(work, 'clips') } });
+let app;
 
 /** The whole desktop as Windows shows it, taskbar included. */
-function desktop(name) {
+function desktop(name, check = true) {
   if (process.platform !== 'win32') return;
   const file = join(process.cwd(), out, `${name}.png`);
   execFileSync('powershell', ['-NoProfile', '-Command', `
@@ -56,13 +59,14 @@ function desktop(name) {
       if ([Math]::Abs($c.R - 207) -lt 6 -and [Math]::Abs($c.G - 74) -lt 6 -and [Math]::Abs($c.B - 32) -lt 8) {
         $left = [Math]::Min($left, $x); $right = [Math]::Max($right, $x); $low = [Math]::Max($low, $y) } } }
     Write-Output "Screen $($b.Width)x$($b.Height), taskbar starts at y=$($w.Bottom), penguin from x=$left to x=$right, lowest at y=$low"
+    if ('${check}' -eq 'false') { exit 0 }
     if ($right -lt 0) { Write-Error 'The penguin is not on the screen'; exit 1 }
     if ($low -ge $w.Bottom -or $low -lt $w.Bottom - 12) { Write-Error 'The penguin is not standing on the taskbar'; exit 1 }`], { stdio: 'inherit' });
 }
 
-try {
-  const page = await until('the app', () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json())
-    .then((all) => all.find((t) => t.url.endsWith('index.html'))).catch(() => null));
+async function attach(file) {
+  const page = await until(file, () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json())
+    .then((all) => all.find((t) => t.url.endsWith(file))).catch(() => null));
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const replies = new Map();
@@ -81,7 +85,39 @@ try {
     desktop(name);
   };
   const click = (label) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('No button: ' + ${JSON.stringify(label)}); b.click(); })()`);
-  const view = (name) => until(`the ${name} view`, () => run(`document.getElementById('bubble').dataset.view === '${name}' && !document.getElementById('bubble').classList.contains('leaving')`));
+  const view = (name) => until(`the ${name} view`, () => run(`document.getElementById('bubble')?.dataset.view === '${name}' && !document.getElementById('bubble').classList.contains('leaving')`));
+  return { run, picture, click, view };
+}
+
+async function firstRun() {
+  app = start(join(work, 'new-user'));
+  const { run, picture, click, view } = await attach('index.html');
+  await view('welcome');
+  await picture('0-welcome');
+  await click('Show me around');
+  const stops = await run(`document.querySelectorAll('.stops i').length`);
+  for (let i = 1; i < stops; i++) await click('Next');
+  await click('Give me a folder');
+  await view('setup');
+  await picture('0-folder');
+  await run(`chirp.send({ type: 'open-settings' })`);
+  const settings = await attach('settings.html');
+  await until('the settings', () => settings.run(`document.querySelectorAll('.switch').length > 5 && document.querySelector('output')?.textContent === '100%'`));
+  await settings.run(`(() => { const s = document.querySelectorAll('input[type=range]')[1]; s.value = 60; s.oninput(); })()`);
+  await until('the sleeping size', () => run(`document.documentElement.style.getPropertyValue('--nap') === '0.6'`));
+  await sleep(600);
+  desktop('0-settings', false);
+  console.log(`Tour: ${stops} stops. Settings work.`);
+  const gone = new Promise((r) => app.once('exit', r));
+  app.kill();
+  await gone;
+  await sleep(1000);
+}
+
+try {
+  await firstRun();
+  app = start(data);
+  const { run, picture, click, view } = await attach('index.html');
 
   await sleep(2500); // the watcher reads HEAD before it starts looking for changes
   let last = '';
@@ -145,6 +181,6 @@ try {
   if (git('status', '--porcelain').toString()) throw new Error('Chirp left something in the project');
   console.log('Smoke test passed');
 } finally {
-  app.kill();
+  app?.kill();
 }
 process.exit();
