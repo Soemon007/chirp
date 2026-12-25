@@ -64,6 +64,8 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
   private readonly spotter: MomentSpotter;
   /** HEAD when moments were last looked for. */
   private spottedAt: string | null = null;
+  private lookAgain = false;
+  private looking: Promise<void> | null = null;
   private readonly watcher: Pick<ProjectWatcher, 'on' | 'off' | 'start' | 'stop'>;
 
   private started = false;
@@ -144,18 +146,28 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
 
   private readonly onActivity = ({ trigger }: { trigger: Trigger }): void => {
     if (trigger !== 'commit') return void this.request(trigger);
-    void this.lookBack().then((asked) => {
-      // Two interruptions for one commit is one too many. The post can wait until the nudge cooldown is over;
-      // without a cooldown the commit comes along with the next one.
-      if (!asked || this.cooldownMs > 0) return this.request(trigger);
-    });
+    this.lookAgain = true;
+    this.looking ??= this.lookUntilQuiet().finally(() => { this.looking = null; });
   };
+
+  /** Commits that land while Chirp is still looking at the last one are taken together. */
+  private async lookUntilQuiet(): Promise<void> {
+    let asked = false;
+    while (this.lookAgain) {
+      this.lookAgain = false;
+      asked = (await this.lookBack()) || asked;
+    }
+    // Two interruptions for one commit is one too many. The post can wait until the nudge cooldown is over;
+    // without a cooldown the commit comes along with the next one.
+    if (this.started && (!asked || this.cooldownMs > 0)) void this.request('commit');
+  }
 
   /** Is there something to ask about the commits that just landed? */
   private async lookBack(): Promise<boolean> {
     try {
       const since = this.spottedAt;
       this.spottedAt = await headHash(this.repoPath);
+      if (this.spottedAt === since) return false;
       const moment = await this.spotter.committed(since);
       return moment !== null && (await this.wonder(moment));
     } catch (err) {
