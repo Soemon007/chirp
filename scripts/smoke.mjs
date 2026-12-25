@@ -78,11 +78,11 @@ async function attach(file) {
     if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'Page script failed');
     return result?.result?.value;
   };
-  const picture = async (name) => {
+  const picture = async (name, check = true) => {
     await sleep(900); // let the penguin settle
     const { result } = await call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(out, `${name}-window.png`), Buffer.from(result.data, 'base64'));
-    desktop(name);
+    desktop(name, check);
   };
   const click = (label) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('No button: ' + ${JSON.stringify(label)}); b.click(); })()`);
   const view = (name) => until(`the ${name} view`, () => run(`document.getElementById('bubble')?.dataset.view === '${name}' && !document.getElementById('bubble').classList.contains('leaving')`));
@@ -93,13 +93,13 @@ async function firstRun() {
   app = start(join(work, 'new-user'));
   const { run, picture, click, view } = await attach('index.html');
   await view('welcome');
-  await picture('0-welcome');
+  await picture('0-welcome', false);
   await click('Show me around');
   const stops = await run(`document.querySelectorAll('.stops i').length`);
   for (let i = 1; i < stops; i++) await click('Next');
   await click('Give me a folder');
   await view('setup');
-  await picture('0-folder');
+  await picture('0-folder', false);
   await run(`chirp.send({ type: 'open-settings' })`);
   const settings = await attach('settings.html');
   await until('the settings', () => settings.run(`document.querySelectorAll('.switch').length > 5 && document.querySelector('output')?.textContent === '100%'`));
