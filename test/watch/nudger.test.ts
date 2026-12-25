@@ -1,0 +1,162 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ActivityContext, Brain, Trigger } from '../../src/shared/types';
+import { Nudger, type Nudge, type NudgeStore } from '../../src/watch/nudger';
+import type { ProjectWatcher } from '../../src/watch/watcher';
+import { sleep, TestRepo } from './helpers';
+
+class FakeWatcher extends EventEmitter {
+  start = async () => {};
+  stop = () => {};
+  fire(trigger: Trigger) {
+    this.emit('activity', { trigger });
+  }
+}
+
+const active: Nudger[] = [];
+afterEach(() => active.splice(0).forEach((n) => n.stop()));
+
+async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: number; state?: NudgeStore; start?: boolean } = {}) {
+  let state: NudgeStore = over.state ?? { lastNudgeAt: null, lastSeenHash: null };
+  const decided: ActivityContext[] = [];
+  const brain: Brain = {
+    isMock: true,
+    decide: async (c) => (decided.push(c), { nudge: true, probability: 1 }),
+    line: async () => 'Post?',
+    speak: async () => null,
+    draft: async () => ({ x: '', linkedin: '', sourceCommits: [] }),
+    ...over.brain,
+  };
+  const watcher = new FakeWatcher();
+  const n = new Nudger({
+    repoPath: r.path, brain: () => brain, cooldownMs: over.cooldownMs ?? 60_000,
+    store: { get: () => state, set: (s) => void (state = s) }, watcher: watcher as unknown as ProjectWatcher,
+  });
+  active.push(n);
+  const nudges: Nudge[] = [];
+  const problems: Error[] = [];
+  n.on('nudge', (x) => nudges.push(x));
+  n.on('problem', (e) => problems.push(e));
+  if (over.start !== false) await n.start();
+  return { n, watcher, nudges, problems, decided, state: () => state };
+}
+const subjects = (n?: Nudge) => n?.ctx.commits.map((c) => c.subject);
+
+describe('Nudger', () => {
+  it('skips old history, then nudges about the new commit', async () => {
+    const r = new TestRepo();
+    const root = r.commit('old');
+    const t = await setup(r);
+    expect(t.state()).toEqual({ lastNudgeAt: null, lastSeenHash: root });
+    const next = r.commit('new');
+    t.watcher.fire('commit');
+    await vi.waitFor(() => expect(t.nudges).toHaveLength(1), 3000);
+    expect(subjects(t.nudges[0])).toEqual(['new']);
+    expect(t.nudges[0]).toMatchObject({ line: 'Post?', speech: null });
+    expect(t.state().lastSeenHash).toBe(next);
+    expect(t.state().lastNudgeAt).not.toBeNull();
+  });
+
+  it('resets a saved hash that belongs to another folder', async () => {
+    const r = new TestRepo();
+    const root = r.commit('old');
+    const t = await setup(r, { state: { lastNudgeAt: null, lastSeenHash: 'a'.repeat(40) } });
+    expect(t.state().lastSeenHash).toBe(root);
+  });
+
+  it('holds commits during the cooldown and includes them after it', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    const t = await setup(r, { cooldownMs: 1200 });
+    r.commit('a');
+    t.watcher.fire('commit');
+    await vi.waitFor(() => expect(t.nudges).toHaveLength(1), 3000);
+    r.commit('b');
+    t.watcher.fire('commit');
+    r.commit('c');
+    t.watcher.fire('commit');
+    await sleep(200);
+    expect(t.nudges).toHaveLength(1);
+    await vi.waitFor(() => expect(t.nudges).toHaveLength(2), 4000);
+    expect(subjects(t.nudges[1])).toEqual(['c', 'b']);
+  });
+
+  it('keeps commits pending after a no', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    let yes = false;
+    const decide = vi.fn(async () => ({ nudge: yes, probability: 0 }));
+    const t = await setup(r, { brain: { decide } });
+    r.commit('a');
+    t.watcher.fire('commit');
+    await vi.waitFor(() => expect(decide).toHaveBeenCalledTimes(1), 3000);
+    await sleep(100);
+    expect(decide).toHaveBeenCalledTimes(1);
+    yes = true;
+    r.commit('b');
+    t.watcher.fire('commit');
+    await vi.waitFor(() => expect(t.nudges).toHaveLength(1), 3000);
+    expect(subjects(t.nudges[0])).toEqual(['b', 'a']);
+  });
+
+  it('collapses activity during an evaluation into one more', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    let release = () => {};
+    const gate = new Promise<void>((res) => (release = res));
+    const decide = vi.fn(async () => (await gate, { nudge: false, probability: 0 }));
+    const t = await setup(r, { brain: { decide } });
+    r.commit('a');
+    t.watcher.fire('commit');
+    await vi.waitFor(() => expect(decide).toHaveBeenCalledTimes(1), 3000);
+    t.watcher.fire('commit');
+    t.watcher.fire('edit-burst');
+    t.watcher.fire('commit');
+    await sleep(50);
+    expect(decide).toHaveBeenCalledTimes(1);
+    release();
+    await vi.waitFor(() => expect(decide).toHaveBeenCalledTimes(2), 3000);
+    await sleep(200);
+    expect(decide).toHaveBeenCalledTimes(2);
+  });
+
+  it('forces a nudge with recent commits, even in cooldown and unstarted', async () => {
+    const r = new TestRepo();
+    const head = r.commit('old');
+    const t = await setup(r, { start: false, state: { lastNudgeAt: Date.now(), lastSeenHash: head } });
+    await t.n.forceNudge();
+    expect(subjects(t.nudges[0])).toEqual(['old']);
+    expect(t.nudges[0]!.ctx.trigger).toBe('forced');
+    expect(t.decided).toHaveLength(0);
+  });
+
+  it('reports failures and survives a broken voice', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    let fail = true;
+    const t = await setup(r, {
+      brain: {
+        line: async () => { if (fail) throw new Error('api down'); return 'hi'; },
+        speak: () => Promise.reject(new Error('no voice')),
+      },
+    });
+    await t.n.forceNudge();
+    expect(t.problems.map((e) => e.message)).toEqual(['api down']);
+    expect(t.state().lastNudgeAt).toBeNull();
+    fail = false;
+    await t.n.forceNudge();
+    expect(t.nudges).toHaveLength(1);
+    expect(t.nudges[0]!.speech).toBeNull();
+  });
+
+  it('stays silent when stopped mid-evaluation', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    const t = await setup(r, { brain: { line: async () => (await sleep(150), 'late') } });
+    const done = t.n.forceNudge();
+    await sleep(80);
+    t.n.stop();
+    await done;
+    expect(t.nudges).toHaveLength(0);
+  });
+});
