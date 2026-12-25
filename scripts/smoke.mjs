@@ -62,7 +62,7 @@ function desktop(name) {
 
 try {
   const page = await until('the app', () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json())
-    .then((all) => all.find((t) => t.type === 'page')).catch(() => null));
+    .then((all) => all.find((t) => t.url.endsWith('index.html'))).catch(() => null));
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const replies = new Map();
