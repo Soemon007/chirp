@@ -27,6 +27,8 @@ jobs:
           codesign -dv "Chirp Preview.app" 2>&1 | head -8 || true
           codesign --verify --deep "Chirp Preview.app" 2>&1 | head -5 || true
           say -v '?' | grep -iE 'hi_IN|en_IN' || true
+          ls "Chirp Preview.app/Contents/Resources/app/dist" || true
+          defaults read com.apple.dock tilesize || true
           open "Chirp Preview.app" --args --remote-debugging-port=9333
           cat > t.mjs <<'X'
           import {execSync} from 'node:child_process';
@@ -38,7 +40,13 @@ jobs:
           const line=()=>ev(`document.getElementById('bubble').classList.contains('leaving')||document.getElementById('bubble').hidden?'':document.querySelector('.line')?.getAttribute('aria-label')??''`);
           const click=t=>ev(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(t)})?.click()`);
           console.log(await ev(`JSON.stringify({x:screenX,y:screenY,w:innerWidth,h:innerHeight,sw:screen.width,sh:screen.height,availTop:screen.availTop,availH:screen.availHeight,voices:speechSynthesis.getVoices().filter(v=>/IN/.test(v.lang)).map(v=>v.name+' '+v.lang)})`));
-          for(let i=0;i<4;i++){let l;for(let k=0;k<60&&!(l=await line());k++)await sleep(150);await sleep(400);console.log(i,l,'speaking:',await ev('speechSynthesis.speaking'));if(!l)process.exit(1);if(i<3){await click('Not now');await sleep(500)}}
-          await click('X');await sleep(2500);console.log(await ev(`document.getElementById('post').value`));process.exit();
+          const shot=(n,x=0,y=0,cw=0,ch=0)=>{execSync(`screencapture -x -t png ${n}.png`);const c=cw?`--cropOffset ${y} ${x} -c ${ch} ${cw}`:'';execSync(`sips ${c} ${n}.png --out ${n}c.png && sips -s format jpeg -s formatOptions 60 ${n}c.png --out ${n}.jpg`,{stdio:'pipe'});console.log(`IMG ${n} `+execSync(`base64 -i ${n}.jpg`,{maxBuffer:1e8}).toString().replace(/\s/g,'').replace(/.{4000}/g,`$&\nIMG ${n} `))};
+          const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
+          await sleep(1500);console.log('setup',await at());shot('a_setup');
+          await click('Use a sample');await sleep(1500);console.log('moved',await at());shot('b_moved');
+          await sleep(5000);shot('c_nap');console.log(execSync(`ps -Ao %cpu,command | grep -i 'chirp prev' | grep -v grep | cut -c1-90`).toString());
+          for(let i=0;i<4;i++){let l;for(let k=0;k<70&&!(l=await line());k++)await sleep(150);await sleep(1300);console.log(i,l);if(!l)process.exit(1);if(i==3)shot('d_angry');if(i<3){await click('Not now');await sleep(500)}}
+          await click('X');await sleep(2700);shot('e_draft');
+          execSync(`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`,{stdio:'inherit',timeout:8000});await sleep(1500);shot('f_dark');process.exit();
           X
           node t.mjs; pgrep -fl 'Chirp Preview' | head -3
