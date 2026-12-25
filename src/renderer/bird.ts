@@ -35,6 +35,10 @@ const BIRD_SVG = `
         <ellipse cx="43" cy="72" rx="10.500" ry="13" fill="#fff"/>
         <g class="pupil"><ellipse cx="40.800" cy="72.500" rx="7.400" ry="8.800" fill="#1d1a16"/><circle cx="38.500" cy="68.800" r="2.900" fill="#fff"/><circle cx="43.500" cy="76.500" r="1.300" fill="#fff"/></g>
       </g>
+      <g class="brows" fill="none" stroke="#173f36" stroke-width="6" stroke-linecap="round">
+        <path class="brow-far" d="M33 55 L51 60"/>
+        <path class="brow-near" d="M70 60 L96 53"/>
+      </g>
       <g class="beak-low"><path d="M44 89 C50 93 62 93 69 88 C67 99 57 104 50 101 C46 99 44 94 44 89 Z" fill="#8f2c12"/><path d="M46 94 C52 98 60 97 66.500 93 C64 100 56 104 50 101 C48 100 46.500 97 46 94 Z" fill="#2c4a42"/></g>
       <path class="beak-up" d="M42 90 C44 82 50 77 57 77 C64 77 70 82 71 88 C64 92 56 93 50 94 C46 95 43 95 42 90 Z" fill="#173f36"/>
       <path d="M52 83 q4 -2.500 8 -1" fill="none" stroke="#5d8378" stroke-width="2.200" stroke-linecap="round"/>
@@ -61,6 +65,11 @@ export class Bird {
 
   mood(m: Mood) {
     if (this.host.dataset.mood !== m) this.host.dataset.mood = m;
+  }
+
+  /** 0 sunny to 3 fed up: how often the user has put it off. */
+  temper(level: 0 | 1 | 2 | 3) {
+    this.host.dataset.temper = String(level);
   }
 
   /** Plays the clip with the beak following its loudness. Without a clip, a short silent chatter. */

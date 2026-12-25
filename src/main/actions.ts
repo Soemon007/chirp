@@ -16,6 +16,13 @@ export function parseAction(raw: unknown): UiAction | null {
         ? { type: 'open', platform: a.platform, text: a.text } : null;
     case 'save-key':
       return typeof a.key === 'string' && a.key.length <= 500 ? { type: 'save-key', key: a.key.trim() } : null;
+    case 'copy':
+      return a.what === 'text' || a.what === 'picture' ? { type: 'copy', what: a.what } : null;
+    case 'picture-pick':
+      return typeof a.id === 'string' && a.id.length <= 200 ? { type: 'picture-pick', id: a.id } : null;
+    case 'picture-list':
+    case 'picture-cancel':
+    case 'picture-remove':
     case 'not-now':
     case 'pick-folder':
     case 'retry':

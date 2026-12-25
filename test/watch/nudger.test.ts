@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ActivityContext, Brain, Trigger } from '../../src/shared/types';
-import { Nudger, type Nudge, type NudgeStore } from '../../src/watch/nudger';
+import type { ActivityContext, Brain, Tone, Trigger } from '../../src/shared/types';
+import { EMPTY_STORE, Nudger, type Nudge, type NudgeStore } from '../../src/watch/nudger';
 import type { ProjectWatcher } from '../../src/watch/watcher';
 import { sleep, TestRepo } from './helpers';
 
@@ -16,15 +16,16 @@ class FakeWatcher extends EventEmitter {
 const active: Nudger[] = [];
 afterEach(() => active.splice(0).forEach((n) => n.stop()));
 
-async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: number; state?: NudgeStore; start?: boolean } = {}) {
-  let state: NudgeStore = over.state ?? { lastNudgeAt: null, lastSeenHash: null };
+async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: number; state?: Partial<NudgeStore>; start?: boolean } = {}) {
+  let state: NudgeStore = { ...EMPTY_STORE, ...over.state };
   const decided: ActivityContext[] = [];
+  const tones: Tone[] = [];
   const brain: Brain = {
     isMock: true,
     decide: async (c) => (decided.push(c), { nudge: true, probability: 1 }),
-    line: async () => 'Post?',
+    line: async (_c, tone) => (tones.push(tone), { text: 'Post?', spoken: 'Post?' }),
     speak: async () => null,
-    draft: async () => ({ x: '', linkedin: '', sourceCommits: [] }),
+    draft: async () => ({ posts: { hinglish: null, english: null }, sourceCommits: [] }),
     ...over.brain,
   };
   const watcher = new FakeWatcher();
@@ -38,7 +39,7 @@ async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: n
   n.on('nudge', (x) => nudges.push(x));
   n.on('problem', (e) => problems.push(e));
   if (over.start !== false) await n.start();
-  return { n, watcher, nudges, problems, decided, state: () => state };
+  return { n, watcher, nudges, problems, decided, tones, state: () => state };
 }
 const subjects = (n?: Nudge) => n?.ctx.commits.map((c) => c.subject);
 
@@ -47,7 +48,7 @@ describe('Nudger', () => {
     const r = new TestRepo();
     const root = r.commit('old');
     const t = await setup(r);
-    expect(t.state()).toEqual({ lastNudgeAt: null, lastSeenHash: root });
+    expect(t.state()).toEqual({ lastNudgeAt: null, lastSeenHash: root, lastPostHash: root, asked: 0 });
     const next = r.commit('new');
     t.watcher.fire('commit');
     await vi.waitFor(() => expect(t.nudges).toHaveLength(1), 3000);
@@ -130,13 +131,36 @@ describe('Nudger', () => {
     expect(t.decided).toHaveLength(0);
   });
 
+  it('gets pushier until a post is opened, counting the commits since', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    const t = await setup(r, { cooldownMs: 0 });
+    for (const name of ['a', 'b', 'c']) {
+      r.commit(name);
+      await t.n.forceNudge();
+    }
+    await t.n.posted();
+    r.commit('d');
+    await t.n.forceNudge();
+    expect(t.tones.map((x) => [x.asked, x.unposted])).toEqual([[0, 1], [1, 2], [2, 3], [0, 1]]);
+    expect(t.nudges.map((x) => x.level)).toEqual([0, 1, 2, 0]);
+  });
+
+  it('does not count when the last post is no longer in the history', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    const t = await setup(r, { state: { lastPostHash: 'b'.repeat(40) } });
+    await t.n.forceNudge();
+    expect(t.tones[0]!.unposted).toBeNull();
+  });
+
   it('reports failures and survives a broken voice', async () => {
     const r = new TestRepo();
     r.commit('old');
     let fail = true;
     const t = await setup(r, {
       brain: {
-        line: async () => { if (fail) throw new Error('api down'); return 'hi'; },
+        line: async () => { if (fail) throw new Error('api down'); return { text: 'hi', spoken: 'hi' }; },
         speak: () => Promise.reject(new Error('no voice')),
       },
     });
@@ -152,7 +176,7 @@ describe('Nudger', () => {
   it('stays silent when stopped mid-evaluation', async () => {
     const r = new TestRepo();
     r.commit('old');
-    const t = await setup(r, { brain: { line: async () => (await sleep(150), 'late') } });
+    const t = await setup(r, { brain: { line: async () => (await sleep(150), { text: 'late', spoken: 'late' }) } });
     const done = t.n.forceNudge();
     await sleep(80);
     t.n.stop();

@@ -1,10 +1,13 @@
 import { app, Menu, nativeImage, Tray } from 'electron';
 import { basename, join } from 'node:path';
+import type { Language } from '../shared/types';
 
 export interface TrayView {
   folder: string | null;
   paused: boolean;
   problem: string | null;
+  language: Language;
+  screenshots: boolean;
 }
 
 export interface TrayActions {
@@ -12,6 +15,8 @@ export interface TrayActions {
   pickFolder(): void;
   editKey(): void;
   togglePause(): void;
+  setLanguage(language: Language): void;
+  toggleScreenshots(): void;
 }
 
 export class ChirpTray {
@@ -28,7 +33,7 @@ export class ChirpTray {
     }
   }
 
-  update({ folder, paused, problem }: TrayView) {
+  update({ folder, paused, problem, language, screenshots }: TrayView) {
     const name = folder ? basename(folder) || folder : null;
     const status = !name ? 'No folder yet' : paused ? `Paused: ${name}` : `Watching: ${name}`;
     this.tray.setToolTip(`Chirp\n${status}`);
@@ -40,6 +45,9 @@ export class ChirpTray {
       { label: 'Nudge me now', accelerator: 'CommandOrControl+Shift+Y', registerAccelerator: false, click: actions.summon },
       { label: paused ? 'Resume' : 'Pause', enabled: !!folder, click: actions.togglePause },
       { type: 'separator' },
+      { label: 'Language', submenu: ([['hinglish', 'Hinglish'], ['english', 'English']] as const).map(([id, label]) =>
+        ({ label, type: 'radio' as const, checked: language === id, click: () => actions.setLanguage(id) })) },
+      { label: 'Take a screenshot for the post', type: 'checkbox', checked: screenshots, click: actions.toggleScreenshots },
       { label: 'Change folder…', click: actions.pickFolder },
       { label: 'Sarvam key…', click: actions.editKey },
       ...(app.isPackaged && process.platform !== 'linux' ? [{

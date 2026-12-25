@@ -65,6 +65,18 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 }
 @keyframes flutter { to { transform: rotate(-34deg); } }
 
+/* Temper: brows come down, the crest goes up, and at 3 the bird leans in and taps its foot. */
+.brows { opacity: 0; transform: translateY(-9px); transition: opacity 0.2s, transform 0.5s var(--spring); }
+[data-temper="1"] .brows { opacity: 1; transform: translateY(-7px); }
+[data-temper="1"] .brow-far, [data-temper="1"] .brow-near { transform: none; }
+[data-temper="2"] .brows { opacity: 1; transform: translateY(1px); }
+[data-temper="3"] .brows { opacity: 1; transform: translateY(5px); }
+[data-temper="2"] .crest { transform: rotate(-4deg) scaleY(1.08); }
+[data-temper="3"] .crest { transform: rotate(-8deg) scaleY(1.2); }
+[data-temper="3"][data-mood="idle"] .lean { transform: translateY(12px) scale(1.1); animation: tap 0.5s ease-in-out 1s 4; }
+[data-temper="3"] .tail { animation-duration: 1.7s; }
+@keyframes tap { 50% { transform: translateY(12px) scale(1.1) translateY(4px) rotate(-3deg); } }
+
 /* ---- bubble ---- */
 #bubble {
   position: relative;
@@ -129,9 +141,10 @@ button:active { transform: scale(0.97); }
 .sample { font-size: 12.500px; font-weight: 600; line-height: 1; padding: 5px 8px; border-radius: 6px; background: #fdeccb; color: #6d4200; white-space: nowrap; }
 
 /* ---- draft ---- */
-.tabs { display: flex; gap: 4px; padding: 3px; border-radius: 11px; background: var(--wash); }
-.tab { height: 32px; padding: 0 14px; border-radius: 8px; color: var(--muted); border: 0; }
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--wash); }
+.tab { height: 32px; padding: 0 10px; font-size: 14.5px; border-radius: 8px; color: var(--muted); border: 0; }
 .tab:hover { color: var(--ink); }
+.tab:disabled { opacity: 0.45; }
 .tab[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 #bubble[data-view="draft"] .head { align-items: center; margin-bottom: 12px; }
 #bubble[data-view="draft"] .close { margin-top: 0; }
@@ -156,6 +169,22 @@ summary:hover { color: var(--ink); }
 details p { margin-top: 4px; color: var(--muted); }
 .count { font-variant-numeric: tabular-nums; color: var(--muted); }
 .count.over { color: var(--chilli); font-weight: 600; }
+
+.link { height: 26px; padding: 0 6px; border-radius: 6px; color: var(--leaf-lit); font-size: 13.5px; }
+.link:hover { background: var(--wash); }
+.picture { flex: none; display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13.5px; }
+.picture .about { color: var(--muted); }
+.picture .about .row { gap: 2px; margin-left: -6px; }
+.thumb { height: auto; padding: 0; width: 104px; border: 1.5px solid var(--line); border-radius: 8px; overflow: hidden; cursor: zoom-in; }
+.thumb img { display: block; width: 100%; max-height: 200px; object-fit: cover; object-position: top; }
+.picture.big { flex-direction: column; align-items: stretch; gap: 6px; }
+.picture.big .thumb { width: 100%; cursor: zoom-out; }
+.picker { flex: none; margin-top: 10px; }
+.windows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; max-height: 250px; overflow-y: auto; padding: 3px; }
+.window { height: auto; padding: 5px; border-color: var(--line); display: grid; gap: 4px; min-width: 0; font-size: 12.5px; font-weight: 500; text-align: left; }
+.window:hover { border-color: var(--leaf); background: var(--wash); }
+.window img { width: 100%; height: 84px; object-fit: cover; object-position: top; border-radius: 5px; background: var(--wash); }
+.window span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- drafting ---- */
 .scribble { display: grid; gap: 11px; padding: 14px 0 8px; }

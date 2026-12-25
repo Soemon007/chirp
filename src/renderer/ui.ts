@@ -1,11 +1,12 @@
 import type { UiState } from '../shared/ipc';
-import type { Platform } from '../shared/types';
+import type { Language, Platform, PostText } from '../shared/types';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
 import { Bird, type Mood } from './bird';
 
 const NAME: Record<Platform, string> = { x: 'X', linkedin: 'LinkedIn' };
 const LIMIT: Record<Platform, number> = { x: X_LIMIT, linkedin: 3000 };
+const LANGUAGE: Record<Language, string> = { hinglish: 'Hinglish', english: 'English' };
 const isMac = navigator.userAgent.includes('Macintosh');
 const PASTE = isMac ? 'Cmd+V' : 'Ctrl+V';
 const HOTKEY = isMac ? 'Cmd+Shift+Y' : 'Ctrl+Shift+Y';
@@ -71,70 +72,111 @@ function drafting(s: View<'drafting'>): Child[] {
   ];
 }
 
-/** Edits survive tab switches and coming back from the "opened" view. */
-let edits: { source: string; text: Record<Platform, string> } | null = null;
+/** Edits, and where the user was, survive tab switches, picture changes and coming back from "opened". */
+let edits: { source: string; posts: Record<Language, PostText | null>; platform: Platform; language: Language } | null = null;
+let pictureOpen = false;
 
-function draft(s: View<'draft'>): Child[] {
+/** A row of choices where one is on. Arrow keys move between them. */
+function segmented<T extends string>(label: string, options: readonly (readonly [T, string, boolean])[], onpick: (v: T) => void) {
+  const tabs = options.map(([value, name, enabled]) =>
+    button(name, 'tab', () => onpick(value), { role: 'tab', 'aria-controls': 'post', disabled: !enabled, title: enabled ? '' : `The ${name} draft could not be written` }));
+  const el = h('div', { class: 'tabs', role: 'tablist', 'aria-label': label }, ...tabs);
+  el.onkeydown = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = tabs.find((t) => t !== document.activeElement && !t.disabled);
+    next?.click();
+    next?.focus();
+  };
+  const set = (v: T) => tabs.forEach((t, i) => {
+    const on = options[i]![0] === v;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+  });
+  return { el, set };
+}
+
+function picturePart(s: View<'draft'>): HTMLElement {
+  const row = (...kids: Child[]) => h('div', { class: 'picture' }, ...kids);
+  const list = () => chirp.send({ type: 'picture-list' });
+  if (s.choices) {
+    return h('div', { class: 'picker' },
+      h('div', { class: 'row' }, h('span', { class: 'label' }, s.choices.length ? 'Pick a window' : 'No windows found'), h('span', { class: 'gap' }),
+        button('Cancel', 'link', () => chirp.send({ type: 'picture-cancel' }))),
+      h('div', { class: 'windows' }, ...s.choices.map((c) =>
+        h('button', { type: 'button', class: 'window', title: c.name, onclick: () => chirp.send({ type: 'picture-pick', id: c.id }) },
+          h('img', { src: c.preview, alt: '' }), h('span', {}, c.name)))));
+  }
+  if (!s.picture) return row(h('span', { class: 'quiet' }, 'No picture'), button('Add a screenshot', 'link', list));
+  const img = h('img', { src: s.picture.preview, alt: 'Screenshot for your post' });
+  const zoom = h('button', { type: 'button', class: 'thumb', 'aria-label': 'Make the screenshot bigger', onclick: () => {
+    pictureOpen = !pictureOpen;
+    el.classList.toggle('big', pictureOpen);
+  } }, img);
+  const el = row(zoom, h('div', { class: 'about' },
+    h('span', {}, 'Check it for anything private.'),
+    h('div', { class: 'row' }, button('Change', 'link', list), button('Remove', 'link', () => chirp.send({ type: 'picture-remove' })))));
+  el.classList.toggle('big', pictureOpen);
+  return el;
+}
+
+function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
   const source = JSON.stringify(s.drafts);
-  if (edits?.source !== source) edits = { source, text: { x: s.drafts.x, linkedin: s.drafts.linkedin } };
-  const text = edits.text;
-  let platform = s.platform;
+  const written = (l: Language) => s.drafts.posts[l] !== null;
+  if (edits?.source !== source) {
+    const other: Language = s.language === 'hinglish' ? 'english' : 'hinglish';
+    edits = { source, posts: structuredClone(s.drafts.posts), platform: s.platform, language: written(s.language) ? s.language : other };
+    pictureOpen = false;
+  } else if (!wasDraft) edits.platform = s.platform;
+  const at = edits;
 
-  const area = h('textarea', { id: 'post', spellcheck: true, 'aria-describedby': 'count' });
+  const area = h('textarea', { id: 'post', 'aria-describedby': 'count' });
   const count = h('span', { id: 'count', class: 'count' });
   const open = button('', 'primary', () => {
-    if (!open.disabled) chirp.send({ type: 'open', platform, text: area.value });
+    if (!open.disabled) chirp.send({ type: 'open', platform: at.platform, text: area.value });
   });
-  const tabs = (['x', 'linkedin'] as const).map((p) =>
-    button(NAME[p], 'tab', () => { select(p); area.focus(); }, { role: 'tab', 'aria-controls': 'post' }));
+  const go = (change: () => void) => { change(); select(); area.focus({ preventScroll: true }); };
+  const platforms = segmented<Platform>('Where to post', [['x', 'X', true], ['linkedin', 'LinkedIn', true]], (p) => go(() => { at.platform = p; }));
+  const languages = segmented<Language>('Language', [['hinglish', 'Hinglish', written('hinglish')], ['english', 'English', written('english')]], (l) => go(() => { at.language = l; }));
 
   const measure = () => {
-    const n = platform === 'x' ? xLength(area.value) : area.value.length;
-    const over = n - LIMIT[platform];
-    count.textContent = over > 0 ? `${over} over the limit` : `${n.toLocaleString('en')} / ${LIMIT[platform].toLocaleString('en')}`;
+    const n = at.platform === 'x' ? xLength(area.value) : area.value.length;
+    const over = n - LIMIT[at.platform];
+    count.textContent = over > 0 ? `${over} over the limit` : `${n.toLocaleString('en')} / ${LIMIT[at.platform].toLocaleString('en')}`;
     count.classList.toggle('over', over > 0);
     open.disabled = over > 0 || !area.value.trim();
     area.style.height = 'auto';
     area.style.height = `${area.scrollHeight + 4}px`;
   };
-  const select = (p: Platform) => {
-    platform = p;
-    tabs.forEach((t, i) => {
-      const on = (i === 0) === (p === 'x');
-      t.setAttribute('aria-selected', String(on));
-      t.tabIndex = on ? 0 : -1;
-    });
-    area.value = text[p];
-    area.setAttribute('aria-label', `Your ${NAME[p]} post`);
+  const select = () => {
+    platforms.set(at.platform);
+    languages.set(at.language);
+    area.value = at.posts[at.language]?.[at.platform] ?? '';
+    // A spelling checker would underline every Hinglish word.
+    area.spellcheck = at.language === 'english';
+    area.setAttribute('aria-label', `Your ${NAME[at.platform]} post in ${LANGUAGE[at.language]}`);
     area.setSelectionRange(0, 0);
     area.scrollTop = 0;
-    open.textContent = `Open ${NAME[p]}`;
+    open.textContent = `Open ${NAME[at.platform]}`;
     measure();
   };
-  area.oninput = () => { text[platform] = area.value; measure(); };
+  area.oninput = () => { at.posts[at.language]![at.platform] = area.value; measure(); };
   area.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) open.click(); };
 
-  const shown = s.commits.slice(0, 3);
+  const shown = s.commits.slice(0, 2);
   const more = s.commits.length - shown.length;
-  const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Where to post' }, ...tabs);
-  tablist.onkeydown = (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = platform === 'x' ? 'linkedin' : 'x';
-    select(next);
-    tabs[next === 'x' ? 0 : 1]!.focus();
-  };
   // Heights need the element in the page.
-  afterMount = () => { select(platform); area.focus({ preventScroll: true }); };
+  afterMount = () => { select(); if (!wasDraft) area.focus({ preventScroll: true }); };
 
   return [
-    h('div', { class: 'row head' }, tablist, h('span', { class: 'gap' }), sample(s.mock), closeButton()),
+    h('div', { class: 'row head' }, platforms.el, languages.el, h('span', { class: 'gap' }), closeButton()),
     area,
-    h('div', { class: 'meta' },
+    picturePart(s),
+    !s.choices && h('div', { class: 'meta' },
       shown.length > 0 && h('div', { class: 'from' }, h('span', { class: 'quiet' }, 'From'),
         h('ul', {}, ...shown.map((c) => h('li', { title: c.subject }, h('code', {}, c.shortHash), ' ', c.subject)),
           more > 0 && h('li', { class: 'quiet' }, `and ${more} more`))),
       h('details', {}, h('summary', {}, 'What was sent'), h('p', {}, s.sentSummary))),
-    h('div', { class: 'row foot' }, count, h('span', { class: 'gap' }), open),
+    h('div', { class: 'row foot' }, count, sample(s.mock), h('span', { class: 'gap' }), open),
   ];
 }
 
@@ -175,15 +217,24 @@ function setup(s: View<'setup'>): Child[] {
 
 function opened(s: View<'opened'>): Child[] {
   const other: Platform = s.platform === 'x' ? 'linkedin' : 'x';
-  const [title, body] = s.pasteNeeded
-    ? [`${NAME[s.platform]} is open. Press ${PASTE} to paste.`, 'This post is too long to fill in for you, so I put it on your clipboard.']
-    : s.platform === 'x'
-      ? ['X is open with your post in it.', "It's on your clipboard too."]
-      : ['LinkedIn is open with your post in it.', `If the box is empty, press ${PASTE}. It's on your clipboard too.`];
+  const name = NAME[s.platform];
+  const title = s.clipboard === 'picture'
+    ? `Press ${PASTE} in ${name} to add your screenshot.`
+    : s.pasteNeeded ? `${name} is open. Press ${PASTE} to paste your post.` : `${name} is open with your post in it.`;
+  const body = s.clipboard === 'picture'
+    ? s.platform === 'x' ? 'X is open with your post in it. The screenshot is on your clipboard.' : 'The screenshot is on your clipboard now.'
+    : [
+      s.pasteNeeded ? 'It was too long to fill in for you, so I put it on your clipboard.' : `If the box is empty, press ${PASTE}. The text is on your clipboard.`,
+      s.hasPicture ? 'Once the text is in, copy the screenshot.' : '',
+    ].join(' ').trim();
   return [
     h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, title), h('span', { class: 'gap' }), closeButton()),
     h('p', { class: 'body' }, body),
-    h('div', { class: 'row foot' }, button(`Post on ${NAME[other]} too`, 'secondary', () => chirp.send({ type: 'choose', platform: other }))),
+    h('div', { class: 'row foot' },
+      s.hasPicture && (s.clipboard === 'text'
+        ? button('Copy screenshot', 'primary', () => chirp.send({ type: 'copy', what: 'picture' }))
+        : button('Copy text', 'secondary', () => chirp.send({ type: 'copy', what: 'text' }))),
+      button(`Post on ${NAME[other]} too`, 'secondary', () => chirp.send({ type: 'choose', platform: other }))),
   ];
 }
 
@@ -204,20 +255,22 @@ const MOOD: Record<UiState['view'], Mood> = {
 let afterMount: (() => void) | null = null;
 let current: UiState['view'] = 'hidden';
 
-function contents(s: Exclude<UiState, { view: 'hidden' }>): Child[] {
+function contents(s: Exclude<UiState, { view: 'hidden' }>, before: UiState['view']): Child[] {
   switch (s.view) {
     case 'setup': return setup(s);
     case 'nudge': return nudge(s);
     case 'drafting': return drafting(s);
-    case 'draft': return draft(s);
+    case 'draft': return draft(s, before === 'draft');
     case 'opened': return opened(s);
     case 'error': return error(s);
   }
 }
 
 function render(s: UiState) {
-  const wasHidden = current === 'hidden';
+  const before = current;
   current = s.view;
+  if (s.view === 'nudge') bird.temper(s.level);
+  else if (s.view !== 'hidden') bird.temper(0); // Any other answer than "Not now" cheers it up.
   bird.mood(MOOD[s.view]);
   if (s.view !== 'nudge') bird.hush();
 
@@ -229,13 +282,14 @@ function render(s: UiState) {
     return;
   }
   afterMount = null;
-  const kids = contents(s).filter((k): k is Node | string => !!k);
+  const kids = contents(s, before).filter((k): k is Node | string => !!k);
   bubble.replaceChildren(...kids);
   bubble.dataset.view = s.view;
   bubble.classList.remove('leaving');
   bubble.inert = false;
   bubble.hidden = false;
-  if (wasHidden) restart(bubble, 'arriving');
+  if (before === 'hidden') restart(bubble, 'arriving');
+  else if (before === s.view && s.view !== 'nudge') bubble.classList.remove('arriving', 'changing');
   else restart(bubble, 'changing');
   (afterMount as (() => void) | null)?.();
   if (s.view === 'nudge') void bird.say(s.speech, s.line.length);

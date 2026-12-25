@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
-import type { ActivityContext, Brain, Speech, Trigger } from '../shared/types';
-import { collectContext, commitExists, headHash } from './git';
+import { pushiness, type ActivityContext, type Brain, type Language, type Speech, type Tone, type Trigger } from '../shared/types';
+import { collectContext, commitExists, countOwnCommits, headHash } from './git';
 import { ProjectWatcher } from './watcher';
 
 const DEFAULT_COOLDOWN_MS = 2 * 60 * 60_000;
@@ -8,18 +8,28 @@ const DEFAULT_COOLDOWN_MS = 2 * 60 * 60_000;
 export interface NudgeStore {
   lastNudgeAt: number | null;
   lastSeenHash: string | null;
+  /** HEAD when the user last opened a post, or when Chirp began watching. */
+  lastPostHash: string | null;
+  /** Nudges since then. */
+  asked: number;
 }
+
+export const EMPTY_STORE: NudgeStore = { lastNudgeAt: null, lastSeenHash: null, lastPostHash: null, asked: 0 };
 
 export interface Nudge {
   ctx: ActivityContext;
   line: string;
   speech: Speech | null;
+  /** How pushy the line is. */
+  level: 0 | 1 | 2 | 3;
 }
 
 export interface NudgerOptions {
   repoPath: string;
   /** Read on every evaluation, so a new API key applies at once. */
   brain: () => Brain;
+  /** Read on every evaluation. */
+  language?: () => Language;
   cooldownMs?: number;
   store: { get(): NudgeStore; set(s: NudgeStore): void };
   now?: () => number;
@@ -65,7 +75,8 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
       const head = known ? null : await headHash(this.repoPath);
       if (session !== this.session) return;
       // First start for this folder: old history is not news.
-      if (!known) this.opts.store.set({ ...saved, lastSeenHash: head });
+      const seen = known ? saved.lastSeenHash : head;
+      if (!known || !saved.lastPostHash) this.opts.store.set({ ...saved, lastSeenHash: seen, lastPostHash: saved.lastPostHash ?? seen });
       await this.watcher.start();
     } catch (err) {
       this.onProblem(err);
@@ -85,6 +96,13 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
   /** Nudges now, skipping the cooldown and the decision. Resolves when done; failures go to 'problem'. */
   forceNudge(): Promise<void> {
     return this.request('forced');
+  }
+
+  /** The user opened a post, so the character calms down and the count starts again. */
+  async posted(): Promise<void> {
+    const head = await headHash(this.repoPath);
+    const s = this.opts.store.get();
+    this.opts.store.set({ ...s, lastPostHash: head ?? s.lastPostHash, asked: 0 });
   }
 
   private readonly onActivity = ({ trigger }: { trigger: Trigger }): void => void this.request(trigger);
@@ -134,16 +152,20 @@ export class Nudger extends EventEmitter<{ nudge: [Nudge]; problem: [Error] }> {
     if (!forced && !(await brain.decide(ctx)).nudge) return false;
     if (session !== this.session) return false;
 
-    const line = await brain.line(ctx);
-    const speech = await brain.speak(line).catch((err: unknown) => {
+    const { asked, lastPostHash } = this.opts.store.get();
+    const unposted = lastPostHash ? await countOwnCommits(this.repoPath, lastPostHash) : null;
+    const tone: Tone = { language: this.opts.language?.() ?? 'hinglish', asked, unposted };
+    const line = await brain.line(ctx, tone);
+    const speech = await brain.speak(line, tone.language).catch((err: unknown) => {
       this.onProblem(err);
       return null;
     });
     if (session !== this.session) return false;
 
     this.clearWaiting();
-    this.opts.store.set({ lastNudgeAt: this.now(), lastSeenHash: head ?? since });
-    this.emit('nudge', { ctx, line, speech });
+    const saved = this.opts.store.get();
+    this.opts.store.set({ ...saved, lastNudgeAt: this.now(), lastSeenHash: head ?? since, asked: saved.asked + 1 });
+    this.emit('nudge', { ctx, line: line.text, speech, level: pushiness(asked) });
     return true;
   }
 

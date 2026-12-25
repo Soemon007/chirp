@@ -12,6 +12,7 @@ import { isAllowedUrl } from './compose';
 import { Controller } from './controller';
 import { Settings, type KeyVault } from './settings';
 import { ChirpTray } from './tray';
+import { Camera } from './picture';
 import { PerchWindow } from './window';
 
 const mock = process.argv.includes('--mock');
@@ -51,6 +52,7 @@ function start() {
   const isSetUp = () => { const s = setup(); return s.hasKey && !!s.folder; };
 
   const perch = new PerchWindow();
+  const camera = new Camera(perch.win);
   let nudger: Nudger | null = null;
   let lastProblem: Error | null = null;
   let nudged = false;
@@ -67,6 +69,11 @@ function start() {
       if (!isAllowedUrl(url)) throw new Error('Refused to open an unexpected address');
       await shell.openExternal(url);
     },
+    copyPicture: (p) => camera.copy(p),
+    listWindows: () => camera.windows(),
+    takeWindow: (id) => camera.window(id),
+    language: () => settings.language,
+    posted: () => void nudger?.posted(),
     forceNudge: async () => {
       if (!nudger) return;
       lastProblem = null;
@@ -81,9 +88,11 @@ function start() {
     pickFolder: () => void pickFolder(),
     editKey: () => controller.showSetup(),
     togglePause: () => { settings.paused = !settings.paused; watch(); },
+    setLanguage: (language) => { settings.language = language; updateTray(); },
+    toggleScreenshots: () => { settings.screenshots = !settings.screenshots; updateTray(); },
   });
   const updateTray = () =>
-    tray.update({ folder: settings.folder, paused: settings.paused, problem: lastProblem && friendly(lastProblem) });
+    tray.update({ folder: settings.folder, paused: settings.paused, language: settings.language, screenshots: settings.screenshots, problem: lastProblem && friendly(lastProblem) });
 
   /** (Re)starts the watcher from the current settings. */
   function watch() {
@@ -93,12 +102,13 @@ function start() {
     lastProblem = null;
     const folder = settings.folder;
     if (folder && isSetUp()) {
-      nudger = new Nudger({ repoPath: folder, brain, store: settings.storeFor(folder), ...(noCooldown ? { cooldownMs: 0 } : {}) });
+      nudger = new Nudger({ repoPath: folder, brain, language: () => settings.language, store: settings.storeFor(folder), ...(noCooldown ? { cooldownMs: 0 } : {}) });
       nudger.on('nudge', (n) => {
         nudged = true;
         lastProblem = null;
-        controller.onNudge(n);
         updateTray();
+        // Taken before the bird appears, while the user's work is still in front.
+        void (settings.screenshots ? camera.screen() : Promise.resolve(null)).then((shot) => controller.onNudge(n, shot));
       });
       nudger.on('problem', (e) => {
         lastProblem = e;

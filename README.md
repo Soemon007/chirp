@@ -1,10 +1,14 @@
 # Chirp
 
-Chirp is a small bird that lives in the Windows taskbar and watches one project folder. When you finish something worth sharing, it pops up next to the clock and says so. If you agree, it writes the post and opens X or LinkedIn with the text filled in. You press Post yourself.
+Chirp is a small bird that lives in the Windows taskbar and watches one project folder. When you finish something worth sharing, it pops up next to the clock and says so. If you agree, it writes the post in Hinglish and English, and opens X or LinkedIn with the text filled in and a screenshot ready to paste. You press Post yourself.
+
+Chirp speaks Hinglish. It starts out friendly and gets pushier each time you put it off, until you open a post.
 
 Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
-![Chirp suggesting a post](docs/screens/nudge.png)
+| First time | After you ignore it |
+|---|---|
+| ![A friendly nudge](docs/screens/nudge.png) | ![An annoyed nudge](docs/screens/nudge-ignored.png) |
 
 The screenshots show sample mode, which runs without a model.
 
@@ -20,7 +24,7 @@ npm start
 Chirp asks for your project folder and your Sarvam key. After that, commit something in that folder. Within a few seconds Chirp checks whether the commit is worth a post.
 
 - **Ctrl+Shift+Y** asks for a nudge right away. So does clicking the tray icon.
-- Right-click the tray icon to change the folder or key, pause, or quit. Windows may keep the icon behind the `^` arrow.
+- Right-click the tray icon to change the folder, key or language (Hinglish or English), turn screenshots off, pause, or quit. Windows may keep the icon behind the `^` arrow.
 - `npm run demo` tries the app without a key. Drafts are marked `[sample]`.
 - `npm start -- --no-cooldown` lets every commit trigger a check. Normally Chirp waits two hours between nudges.
 
@@ -31,8 +35,12 @@ It also runs on a Mac for development.
 | Step | Sarvam product | What it does |
 |---|---|---|
 | Is this worth a post? | Prism (`sarvam-prism`) | Gives a probability. Chirp speaks up at 0.7 or higher. |
-| What to say, and the drafts | Sarvam 105B (`sarvam-105b`) | Writes the spoken line and, once you say yes, a post for each site. |
-| Say it out loud | Bulbul (`bulbul:v4-flash`) | Speaks the line. If it fails, the bubble still appears. |
+| What to say, and the drafts | Sarvam 105B (`sarvam-105b`) | Writes the spoken line in Hinglish and, once you say yes, a post for each site in Hinglish and English. |
+| Say it out loud | Bulbul (`bulbul:v4-flash`) | Speaks the line in Hindi mixed with English. If it fails, the bubble still appears. |
+
+Bulbul pronounces Hindi properly only in Devanagari, but people read Hinglish in Roman letters. So Sarvam 105B writes each line twice: "Post kar dein?" for the bubble and "Post कर दें?" for the voice.
+
+The commit count in lines such as "14 commits, zero posts" comes from Git: your commits since you last opened a post through Chirp. A line with any other number in it is thrown away.
 
 Chirp reacts to work instead of a timer. A new commit triggers a check. So does a burst of edits followed by five quiet minutes. Amends, pulls, merges and branch switches do not.
 
@@ -40,13 +48,16 @@ Chirp reacts to work instead of a timer. A new commit triggers a check. So does 
 
 Chirp sends Sarvam your commit messages, changed file names, a short diff excerpt and the start of the README. It never sends whole files. It skips `.env`, key files and anything Git ignores, and replaces text that looks like a password or token. That filter works on patterns, so an unusual secret written into ordinary code could get through. Each draft has a "What was sent" line.
 
+When the bird comes up, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the tray menu.
+
 Your key is encrypted with Windows' own storage. You can put it in a `.env` file instead; copy `.env.example` to start.
 
 Chirp has no server and never posts for you.
 
 ## Known limits
 
-- X and LinkedIn links cannot attach images or video. Drag those in yourself.
+- X and LinkedIn links cannot attach images, so you paste the screenshot with Ctrl+V. Videos you drag in yourself.
+- The clipboard holds one thing at a time. For X it holds the screenshot, because the link carries the text. For LinkedIn it holds the text until you click Copy screenshot.
 - LinkedIn's prefill link is undocumented. Chirp always copies the draft too, so you can paste it.
 - Chirp watches one folder at a time, and it has to be a Git repository.
 
@@ -59,4 +70,4 @@ Chirp has no server and never posts for you.
 | `src/main` | Electron app: tray, window, settings, opening the compose page |
 | `src/renderer` | The bird and its bubble |
 
-`npm test` runs the tests. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line.
+`npm test` runs the tests. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.

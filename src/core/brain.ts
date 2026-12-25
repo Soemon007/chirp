@@ -1,12 +1,17 @@
-import { X_LIMIT, type ActivityContext, type Brain, type Decision, type Drafts, type Speech } from '../shared/types';
-import { activityMessage, contextForModel, DECIDE, DRAFT_SCHEMA, DRAFT_SYSTEM, LINE_SYSTEM, SHORTEN_SYSTEM } from './prompts';
+import {
+  pushiness, X_LIMIT,
+  type ActivityContext, type Brain, type Decision, type Drafts, type Language, type Line, type PostText, type Speech, type Tone,
+} from '../shared/types';
+import {
+  activityMessage, contextForModel, DECIDE, DRAFT_SCHEMA, draftSystem, LINE_SCHEMA, lineMessage, lineSystem, SHORTEN_SYSTEM,
+} from './prompts';
 import { redactContext } from './redact';
 import { SarvamError, type SarvamClient } from './sarvam';
 import { trimToX, xLength } from './xlength';
 
 export const NUDGE_THRESHOLD = 0.7;
 
-const LINE_MAX = 90;
+const LINE_MAX = 110;
 
 export interface BrainOptions {
   /** Appended to both drafts on its own paragraph, e.g. hackathon tags. Counts towards X's limit. */
@@ -18,23 +23,69 @@ function plainSubject(subject: string): string {
   return subject.replace(/^\w+(\([^)]*\))?!?:\s+/, '').replace(/\.+$/, '').trim();
 }
 
-export function fallbackLine(ctx: ActivityContext): string {
+/** Fits `subject` between the words around it, for the bubble and for the voice. */
+function around(subject: string, text: [string, string], spoken: [string, string] = text): Line {
+  const s = trimToX(subject, LINE_MAX - text[0].length - text[1].length);
+  return { text: text[0] + s + text[1], spoken: spoken[0] + s + spoken[1] };
+}
+const same = (text: string): Line => ({ text, spoken: text });
+
+/** What Chirp says when the model can't be used. */
+export function fallbackLine(ctx: ActivityContext, tone: Tone): Line {
   const subject = plainSubject(ctx.commits[0]?.subject ?? '');
-  if (!subject) return 'You have been making progress here. Good time to post?';
-  const before = 'You just finished "';
-  const after = '". Good time to post?';
-  return before + trimToX(subject, LINE_MAX - before.length - after.length) + after;
+  const level = pushiness(tone.asked);
+  const n = tone.unposted;
+
+  if (tone.language === 'english') {
+    if (level >= 2 && n !== null && n > 1) {
+      return same(level === 2 ? `${n} commits, zero posts. Is this a secret mission?` : `${n} commits, zero posts. I'm a bird, not your PR team. Post it!`);
+    }
+    if (!subject) return same('You have been making progress here. Good time to post?');
+    if (level === 0) return around(subject, ['You just finished "', '". Good time to post?']);
+    if (level === 1) return around(subject, ['"', '" is done too. That deserves a post, right?']);
+    return around(subject, ['"', '" won\'t go viral on its own. Post it!']);
+  }
+
+  if (level >= 2 && n !== null && n > 1) {
+    return level === 2
+      ? { text: `${n} commits, zero posts. Kisi ko batana hai ya nahi?`, spoken: `${n} commits, zero posts। किसी को बताना है या नहीं?` }
+      : { text: `${n} commits, zero posts. Main bird hoon, PR team nahi. Post kar do!`, spoken: `${n} commits, zero posts। मैं bird हूँ, PR team नहीं। Post कर दो!` };
+  }
+  if (!subject) return { text: 'Kaam toh badhiya chal raha hai. Ek post kar dein?', spoken: 'काम तो बढ़िया चल रहा है। एक post कर दें?' };
+  if (level === 0) return around(subject, ['"', '" ho gaya! Post kar dein?'], ['"', '" हो गया! Post कर दें?']);
+  if (level === 1) return around(subject, ['"', '" bhi ho gaya. Ab toh ek post banta hai?'], ['"', '" भी हो गया। अब तो एक post बनता है?']);
+  return around(subject, ['"', '" khud toh viral nahi hoga. Post kar do!'], ['"', '" खुद तो viral नहीं होगा। Post कर दो!']);
 }
 
-/** The model's line if it is fit to be spoken, else null. */
-function cleanLine(raw: string): string | null {
-  const line = raw.trim().replace(/^["'“]+|["'”]+$/g, '').trim();
-  return line.length >= 10 && line.length <= LINE_MAX && line.endsWith('?') && !line.includes('\n') ? line : null;
-}
+const DEVANAGARI = /[\u0900-\u097f]/;
 
-function parseDrafts(raw: string): Drafts | null {
+/** The model's line if it is fit to be shown and spoken, else null. */
+function parseLine(raw: string, ctx: ActivityContext, tone: Tone): Line | null {
+  let d: any;
   try {
-    const d = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    d = JSON.parse(stripFence(raw));
+  } catch {
+    return null;
+  }
+  if (typeof d?.text !== 'string' || typeof d.spoken !== 'string') return null;
+  const text = d.text.trim();
+  const spoken = d.spoken.trim();
+  if (text.length < 10 || text.length > LINE_MAX || spoken.length > LINE_MAX * 2 || /\n/.test(text) || !/[?!.]$/.test(text)) return null;
+  // An invented "37 commits" would be a lie on screen.
+  const known: string[] = `${tone.unposted ?? ''} ${tone.asked} ${ctx.commits.map((c) => c.subject).join(' ')}`.match(/\d+/g) ?? [];
+  const used: string[] = text.match(/\d+/g) ?? [];
+  if (used.some((n) => !known.includes(n))) return null;
+  if (tone.language === 'english') return same(text);
+  return !DEVANAGARI.test(text) && DEVANAGARI.test(spoken) ? { text, spoken } : null;
+}
+
+const stripFence = (raw: string) => raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+
+type Written = PostText & { sourceCommits: string[] };
+
+function parseDrafts(raw: string): Written | null {
+  try {
+    const d = JSON.parse(stripFence(raw));
     if (typeof d?.x !== 'string' || !d.x.trim() || typeof d.linkedin !== 'string' || !d.linkedin.trim()) return null;
     const sourceCommits = Array.isArray(d.sourceCommits) ? d.sourceCommits.filter((h: unknown) => typeof h === 'string') : [];
     return { x: d.x.trim(), linkedin: d.linkedin.trim(), sourceCommits };
@@ -81,47 +132,55 @@ export class SarvamBrain implements Brain {
     return { nudge: probability >= NUDGE_THRESHOLD, probability };
   }
 
-  /** Never throws: falls back to a sentence built from the newest commit. */
-  async line(raw: ActivityContext): Promise<string> {
+  /** Never throws: falls back to a ready-made sentence. */
+  async line(raw: ActivityContext, tone: Tone): Promise<Line> {
     const ctx = redactContext(raw);
     try {
-      const text = await this.#client.chat({
-        system: LINE_SYSTEM,
-        user: activityMessage(ctx, 'small'),
-        maxTokens: 120,
+      const reply = await this.#client.chat({
+        system: lineSystem(tone),
+        user: lineMessage(ctx, tone),
+        maxTokens: 300,
         effort: 'none',
+        schema: LINE_SCHEMA,
         timeoutMs: 12_000,
       });
-      return cleanLine(text) ?? fallbackLine(ctx);
+      return parseLine(reply, ctx, tone) ?? fallbackLine(ctx, tone);
     } catch {
-      return fallbackLine(ctx);
+      return fallbackLine(ctx, tone);
     }
   }
 
-  async speak(line: string): Promise<Speech | null> {
+  async speak(line: Line, language: Language): Promise<Speech | null> {
     try {
-      return await this.#client.tts(line);
+      return await this.#client.tts(line.spoken, language === 'hinglish' ? 'hi-IN' : 'en-IN');
     } catch {
       return null;
     }
   }
 
-  /** Throws SarvamError; show its `friendly` text. */
+  /** Writes both languages at once. Throws SarvamError only when neither worked; show its `friendly` text. */
   async draft(raw: ActivityContext): Promise<Drafts> {
     const ctx = redactContext(raw);
+    const [hinglish, english] = await Promise.allSettled([this.#write(ctx, 'hinglish'), this.#write(ctx, 'english')]);
+    if (hinglish.status === 'rejected' && english.status === 'rejected') throw hinglish.reason;
+    const written = [hinglish, english].map((r) => (r.status === 'fulfilled' ? r.value : null));
+    const post = (w: Written | null | undefined): PostText | null => (w ? { x: w.x, linkedin: w.linkedin } : null);
+    return {
+      posts: { hinglish: post(written[0]), english: post(written[1]) },
+      sourceCommits: realCommits(written.flatMap((w) => w?.sourceCommits ?? []), ctx),
+    };
+  }
+
+  async #write(ctx: ActivityContext, language: Language): Promise<Written> {
     // Models miss character limits, so aim a little under the real one.
-    const system = DRAFT_SYSTEM.replace('{X_BUDGET}', String(this.#suffix.budget - 30));
+    const system = draftSystem(language, this.#suffix.budget - 30);
     const ask = async () =>
       parseDrafts(
         await this.#client.chat({ system, user: activityMessage(ctx, 'full'), maxTokens: 4096, effort: 'low', schema: DRAFT_SCHEMA }),
       );
-    const drafts = (await ask()) ?? (await ask());
-    if (!drafts) throw new SarvamError('Sarvam chat: drafts were not valid JSON', 0, 'bad_output');
-    return {
-      x: this.#suffix.add(await this.#fitX(drafts.x)),
-      linkedin: this.#suffix.add(drafts.linkedin),
-      sourceCommits: realCommits(drafts.sourceCommits, ctx),
-    };
+    const w = (await ask()) ?? (await ask());
+    if (!w) throw new SarvamError('Sarvam chat: drafts were not valid JSON', 0, 'bad_output');
+    return { ...w, x: this.#suffix.add(await this.#fitX(w.x)), linkedin: this.#suffix.add(w.linkedin) };
   }
 
   async #fitX(text: string): Promise<string> {
@@ -156,8 +215,8 @@ export class MockBrain implements Brain {
     return { nudge: probability >= NUDGE_THRESHOLD, probability };
   }
 
-  async line(ctx: ActivityContext): Promise<string> {
-    return fallbackLine(redactContext(ctx));
+  async line(ctx: ActivityContext, tone: Tone): Promise<Line> {
+    return fallbackLine(redactContext(ctx), tone);
   }
 
   async speak(): Promise<Speech | null> {
@@ -168,15 +227,18 @@ export class MockBrain implements Brain {
     const ctx = redactContext(raw);
     const commits = ctx.commits.slice(0, 3);
     const newest = plainSubject(commits[0]?.subject ?? '') || 'work in progress, nothing committed yet';
-    const rest = commits.slice(1).map((c) => plainSubject(c.subject)).filter(Boolean);
-    const linkedin = [
-      `[sample] Latest on ${ctx.projectName}: ${newest}.`,
-      ...(rest.length ? [`Before that: ${rest.join('; ')}.`] : []),
-      'This text was put together from commit messages without a model. Add a Sarvam key to get a real draft.',
-    ].join('\n\n');
+    const rest = commits.slice(1).map((c) => plainSubject(c.subject)).filter(Boolean).join('; ');
+    const write = (start: string, before: string, note: string): PostText => ({
+      x: this.#suffix.add(trimToX(start, this.#suffix.budget)),
+      linkedin: this.#suffix.add([start, ...(rest ? [`${before}: ${rest}.`] : []), note].join('\n\n')),
+    });
     return {
-      x: this.#suffix.add(trimToX(`[sample] Latest on ${ctx.projectName}: ${newest}.`, this.#suffix.budget)),
-      linkedin: this.#suffix.add(linkedin),
+      posts: {
+        hinglish: write(`[sample] ${ctx.projectName} mein naya: ${newest}.`, 'Usse pehle',
+          'Yeh text commit messages se bana hai, model ne nahi likha. Asli draft ke liye Sarvam key daalo.'),
+        english: write(`[sample] Latest on ${ctx.projectName}: ${newest}.`, 'Before that',
+          'This text was put together from commit messages without a model. Add a Sarvam key to get a real draft.'),
+      },
       sourceCommits: commits.map((c) => c.shortHash),
     };
   }

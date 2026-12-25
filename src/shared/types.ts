@@ -38,9 +38,32 @@ export interface Decision {
   probability: number;
 }
 
-export interface Drafts {
+export type Language = 'hinglish' | 'english';
+
+/** How the character should sound right now. */
+export interface Tone {
+  language: Language;
+  /** Nudges since the user last opened a post. 0 the first time; higher is pushier. */
+  asked: number;
+  /** The user's commits since then, or null when it can't be counted. */
+  unposted: number | null;
+}
+
+export interface Line {
+  /** Shown in the bubble. Hinglish is in Roman letters, as people type it. */
+  text: string;
+  /** Given to the voice. Bulbul needs Hindi words in Devanagari. */
+  spoken: string;
+}
+
+export interface PostText {
   x: string;
   linkedin: string;
+}
+
+export interface Drafts {
+  /** At least one language is there; the other is null if writing it failed. */
+  posts: Record<Language, PostText | null>;
   /** Short hashes, always a subset of context.commits */
   sourceCommits: string[];
 }
@@ -54,11 +77,14 @@ export interface Speech {
 export interface Brain {
   readonly isMock: boolean;
   decide(ctx: ActivityContext): Promise<Decision>;
-  /** One short sentence the character says, e.g. "You just got the pop-up working. Good time to post?" */
-  line(ctx: ActivityContext): Promise<string>;
+  /** The short thing the character says, e.g. "Pop-up chal gaya! Post kar dein?" */
+  line(ctx: ActivityContext, tone: Tone): Promise<Line>;
   /** null when speech is unavailable; the nudge must still work silently. */
-  speak(line: string): Promise<Speech | null>;
+  speak(line: Line, language: Language): Promise<Speech | null>;
   draft(ctx: ActivityContext): Promise<Drafts>;
 }
 
 export const X_LIMIT = 280;
+
+/** 0 friendly, 1 nudging, 2 teasing, 3 fed up. */
+export const pushiness = (asked: number): 0 | 1 | 2 | 3 => Math.max(0, Math.min(3, Math.floor(asked))) as 0 | 1 | 2 | 3;

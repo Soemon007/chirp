@@ -156,9 +156,22 @@ async function commitsSince(cwd: string, since: string | null, max: number, scop
   if (!known) return readCommits(cwd, [`-${max}`, 'HEAD'], scope);
   const commits = await readCommits(cwd, [`-${MAX_NEW_COMMITS}`, `${since}..HEAD`], scope);
   // Teammates' commits that arrived through a pull are not the user's to post about.
-  const me = /<([^>]*)>/.exec((await ask(cwd, ['var', 'GIT_AUTHOR_IDENT'])) ?? '')?.[1]?.toLowerCase();
+  const me = await ownEmail(cwd);
   const mine = commits.filter((c) => c.email.toLowerCase() === me);
   return mine.length > 0 ? mine : commits;
+}
+
+/** How many commits the user has made since `since`; null when that can't be told. */
+export async function countOwnCommits(repoPath: string, since: string): Promise<number | null> {
+  if (!(await commitExists(repoPath, since))) return null;
+  const email = await ownEmail(repoPath);
+  const who = email ? ['--fixed-strings', `--author=<${email}>`] : [];
+  const out = await ask(repoPath, ['rev-list', '--count', '--no-merges', '-i', ...who, `${since}..HEAD`, '--']);
+  return out === null || !/^\d+$/.test(out) ? null : Number(out);
+}
+
+async function ownEmail(cwd: string): Promise<string | undefined> {
+  return /<([^>]*)>/.exec((await ask(cwd, ['var', 'GIT_AUTHOR_IDENT'])) ?? '')?.[1]?.toLowerCase();
 }
 
 /** Cuts at a line end, so that half a secret can never slip past the redactor. */

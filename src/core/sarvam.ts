@@ -101,10 +101,10 @@ export class SarvamClient {
     return p;
   }
 
-  async tts(text: string, timeoutMs = 15_000): Promise<Speech> {
+  async tts(text: string, language: 'hi-IN' | 'en-IN' = 'en-IN', timeoutMs = 15_000): Promise<Speech> {
     const res = await this.#post(
       '/text-to-speech',
-      { text, language_code: 'en-IN', model: 'bulbul:v4-flash', speaker: 'ishita_enhi_companion', output_audio_codec: 'mp3' },
+      { text, language_code: language, model: 'bulbul:v4-flash', speaker: 'ishita_enhi_companion', output_audio_codec: 'mp3' },
       timeoutMs,
     );
     const base64: unknown = res?.audios?.[0];

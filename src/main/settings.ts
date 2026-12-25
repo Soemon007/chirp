@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { NudgeStore } from '../watch/nudger';
+import type { Language } from '../shared/types';
+import { EMPTY_STORE, type NudgeStore } from '../watch/nudger';
 
 export const DEFAULT_SUFFIX = '@SarvamAI @SarvamForDevs #SarvamYearEndHackathon';
 
@@ -14,6 +15,8 @@ interface Data {
   folder: string | null;
   paused: boolean;
   suffix: string;
+  language: Language;
+  screenshots: boolean;
   encryptedKey: string | null;
   stores: Record<string, NudgeStore>;
 }
@@ -27,12 +30,16 @@ function parse(raw: unknown): Data {
     stores[k] = {
       lastNudgeAt: typeof v.lastNudgeAt === 'number' ? v.lastNudgeAt : null,
       lastSeenHash: typeof v.lastSeenHash === 'string' ? v.lastSeenHash : null,
+      lastPostHash: typeof v.lastPostHash === 'string' ? v.lastPostHash : null,
+      asked: typeof v.asked === 'number' && v.asked >= 0 ? Math.floor(v.asked) : 0,
     };
   }
   return {
     folder: typeof o.folder === 'string' && o.folder ? o.folder : null,
     paused: o.paused === true,
     suffix: typeof o.suffix === 'string' && o.suffix.length <= 150 ? o.suffix : DEFAULT_SUFFIX,
+    language: o.language === 'english' ? 'english' : 'hinglish',
+    screenshots: o.screenshots !== false,
     encryptedKey: typeof o.encryptedKey === 'string' ? o.encryptedKey : null,
     stores,
   };
@@ -57,6 +64,13 @@ export class Settings {
 
   get paused() { return this.data.paused; }
   set paused(v: boolean) { this.data.paused = v; this.save(); }
+
+  get language() { return this.data.language; }
+  set language(v: Language) { this.data.language = v; this.save(); }
+
+  /** Whether to take a screenshot when the bird comes up. */
+  get screenshots() { return this.data.screenshots; }
+  set screenshots(v: boolean) { this.data.screenshots = v; this.save(); }
 
   get suffix() { return this.data.suffix; }
 
@@ -87,9 +101,9 @@ export class Settings {
   /** What the watcher remembers about one folder. */
   storeFor(folder: string): { get(): NudgeStore; set(s: NudgeStore): void } {
     return {
-      get: () => ({ ...(this.data.stores[folder] ?? { lastNudgeAt: null, lastSeenHash: null }) }),
-      set: ({ lastNudgeAt, lastSeenHash }) => {
-        this.data.stores[folder] = { lastNudgeAt, lastSeenHash };
+      get: () => ({ ...(this.data.stores[folder] ?? EMPTY_STORE) }),
+      set: (s) => {
+        this.data.stores[folder] = { ...s };
         this.save();
       },
     };
