@@ -1,3 +1,4 @@
+import type { Prefs } from './prefs';
 import type { Clip, CommitInfo, DiaryEntry, Drafts, Language, Platform, Speech } from './types';
 
 /** A screenshot the user can paste into the post. It never leaves the computer. */
@@ -5,6 +6,9 @@ export interface PictureView { preview: string }
 export interface PictureChoice { id: string; name: string; preview: string }
 /** Preview only: read out by the computer's own voice, because there is no Sarvam key to make a real one. */
 export interface StandInVoice { text: string; lang: string }
+/** The settings that the penguin and its bubble follow. */
+export type Look = Pick<Prefs, 'size' | 'napSize' | 'text' | 'calm' | 'contrast' | 'voice' | 'volume' | 'tellKeys' | 'clipKeys' | 'clipSeconds'>;
+
 /** The folder the penguin sleeps in, drawn as its nest. */
 export interface NestView {
   /** Null until the user has given it one. */
@@ -15,6 +19,9 @@ export interface NestView {
   sink: number;
   /** Whether the last half minute of the screen is being kept. 'off' draws nothing. */
   replay: 'off' | 'on' | 'paused' | /** A clip was just kept. */ 'saved';
+  look: Look;
+  /** Awake for a moment, to show its size while that is being changed. */
+  pose: boolean;
 }
 /** The address the page can play a clip from. */
 export const clipUrl = (file: string) => `chirp-clip://clip/${encodeURIComponent(file)}`;
@@ -23,7 +30,10 @@ export type ClipboardHolds = 'text' | 'picture';
 /** The single state the renderer draws. Main owns it and pushes every change. */
 export type UiState =
   | { view: 'hidden' }
-  | { view: 'setup'; hasKey: boolean; folder: string | null; /** Preview: any folder will do, and it is never opened. */ pretend?: boolean; error?: string; /** The replay is off and could be on. */ offerReplay?: boolean }
+  /** The very first time: does the user want the tour? */
+  | { view: 'welcome' }
+  | { view: 'tour' }
+  | { view: 'setup'; hasKey: boolean; folder: string | null; /** Preview: any folder will do, and it is never opened. */ pretend?: boolean; error?: string; /** The replay is off and could be on. */ offerReplay?: boolean; /** There is a folder already, but the user wants another. */ change?: boolean; /** Running without a key, on purpose. */ sample?: boolean }
   | { view: 'nudge'; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3; mock: boolean }
   /** One question. `id` tells a new question from more news about the same one, so that half an answer isn't lost. */
   | { view: 'ask'; id: number; line: string; speech: Speech | null; standIn?: StandInVoice; evidence: string; mock: boolean;
@@ -74,6 +84,12 @@ export type UiAction =
   | { type: 'clip-show'; file: string }
   | { type: 'clip-drag'; file: string }
   | { type: 'make-short' }
+  | { type: 'tour-start' }
+  | { type: 'tour-end' }
+  /** Carry on without a key. */
+  | { type: 'sample-mode' }
+  | { type: 'get-key' }
+  | { type: 'open-settings' }
   | { type: 'save-key'; key: string }
   | { type: 'retry' }
   | { type: 'close' };

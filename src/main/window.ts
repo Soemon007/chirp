@@ -1,21 +1,25 @@
 import { BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { NestView, UiState } from '../shared/ipc';
+import type { Look, NestView, UiState } from '../shared/ipc';
 
 const mac = process.platform === 'darwin';
 const WIDTH = 440;
 const HEIGHT = 720;
 /** While waiting for a folder the window takes every click, so it is no taller than it needs to be. */
 const DROP_HEIGHT = 560;
-/** Where the penguin's middle is inside the window. */
-const BIRD_X = 341;
+/** Between the window's right edge and the bubble, and from there to the penguin's middle at normal size. */
+const MARGIN = 20;
+const BIRD_MIDDLE = 79;
+/** How often to look whether the pointer is over the penguin. A folder that is being dragged gives no other sign. */
+const LOOK_MS = 130;
+const POSE_MS = 1600;
 /** How far the nest reaches down behind the Dock, so that it stands on it whatever the Dock's exact edge is. */
 const SINK = 22;
 /** Long enough for the penguin to duck back down before the window goes away. */
 const EXIT_MS = 420;
 /** Views with something to type in, or that the user has already clicked into. */
-const FOCUSABLE = new Set<UiState['view']>(['setup', 'drafting', 'draft', 'diary']);
+const FOCUSABLE = new Set<UiState['view']>(['welcome', 'tour', 'setup', 'drafting', 'draft', 'diary']);
 const wantsKeyboard = (s: UiState) => FOCUSABLE.has(s.view) || (s.view === 'ask' && (s.logged || s.phase !== 'question'));
 
 /** The transparent strip that the penguin, its nest and the bubble live in. */
@@ -23,11 +27,15 @@ export class PerchWindow {
   readonly win: BrowserWindow;
   private hideTimer: NodeJS.Timeout | undefined;
   private state: UiState = { view: 'hidden' };
-  private nestView: NestView = { name: null, nap: false, sink: 0, replay: 'off' };
+  private nestView: NestView;
+  private poseTimer: NodeJS.Timeout | undefined;
+  private pageWantsMouse = false;
+  private overBird = false;
   private dragFrom: number | null = null;
 
   /** `spot` is where the penguin stands, from 0 (left) to 1 (right); null until the user has moved it. */
-  constructor(private spot: number | null, private readonly dock: number, private readonly onMoved: (spot: number) => void) {
+  constructor(private spot: number | null, private readonly dock: number, private readonly onMoved: (spot: number) => void, look: Look) {
+    this.nestView = { name: null, nap: false, sink: 0, replay: 'off', look, pose: false };
     this.win = new BrowserWindow({
       ...this.bounds(),
       show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, thickFrame: false,
@@ -57,6 +65,7 @@ export class PerchWindow {
     });
     wc.on('render-process-gone', () => win.reload());
 
+    setInterval(() => this.lookForPointer(), LOOK_MS);
     const place = () => { this.place(); this.sync(); };
     screen.on('display-metrics-changed', place);
     screen.on('display-added', place);
@@ -66,9 +75,29 @@ export class PerchWindow {
 
   /** Clicks outside the bubble and penguin go to whatever is underneath. */
   setInteractive(on: boolean) {
-    if (on) this.win.setIgnoreMouseEvents(false);
+    this.pageWantsMouse = on;
+    this.catchMouse();
+  }
+
+  private catchMouse() {
+    if (this.pageWantsMouse || this.overBird) this.win.setIgnoreMouseEvents(false);
     else this.win.setIgnoreMouseEvents(true, { forward: true });
   }
+
+  /** A window that lets clicks through never hears of a drag, so the penguin itself has to be solid before one arrives. */
+  private lookForPointer() {
+    if (!this.win.isVisible()) return;
+    const { x, y } = screen.getCursorScreenPoint();
+    const b = this.win.getBounds();
+    const { size, napSize } = this.nestView.look;
+    const scale = size * (this.state.view === 'hidden' ? napSize : 1);
+    const on = Math.abs(x - (b.x + this.birdX(b.width))) < 72 * scale && y < b.y + b.height && y > b.y + b.height - this.nestView.sink - (this.state.view === 'hidden' ? 112 : 140) * scale;
+    if (on === this.overBird) return;
+    this.overBird = on;
+    this.catchMouse();
+  }
+
+  private birdX(width: number) { return width - MARGIN - BIRD_MIDDLE * this.nestView.look.size; }
 
   /** The folder the penguin lives in, and whether it stays there between nudges. */
   nest(name: string | null, nap: boolean) {
@@ -76,6 +105,21 @@ export class PerchWindow {
     if (this.resting && !this.win.isVisible()) this.appear();
     if (!this.resting && this.state.view === 'hidden') this.disappear();
     this.sync();
+  }
+
+  /** Follows the settings. `pose` wakes it for a moment, to show how large it is awake. */
+  look(look: Look, pose = false) {
+    clearTimeout(this.poseTimer);
+    this.nestView = { ...this.nestView, look, pose };
+    if (pose) this.poseTimer = setTimeout(() => { this.nestView.pose = false; this.sync(); }, POSE_MS);
+    this.place();
+    this.sync();
+  }
+
+  /** Back to where it stood before the user moved it. */
+  resetSpot() {
+    this.spot = null;
+    this.place();
   }
 
   replay(replay: NestView['replay']) {
@@ -124,7 +168,7 @@ export class PerchWindow {
     }
     this.dragFrom ??= x;
     const { bounds } = screen.getPrimaryDisplay();
-    this.spot = Math.min(1, Math.max(0, (this.dragFrom + dx + BIRD_X - bounds.x) / bounds.width));
+    this.spot = Math.min(1, Math.max(0, (this.dragFrom + dx + this.birdX(this.win.getBounds().width) - bounds.x) / bounds.width));
     this.place();
   }
 
@@ -174,14 +218,15 @@ export class PerchWindow {
 
   private bounds() {
     const { workArea: a, bounds: b } = screen.getPrimaryDisplay();
-    const width = Math.min(WIDTH, a.width);
-    const waiting = this.state?.view === 'setup' && !this.state.folder;
-    const height = Math.min(waiting ? DROP_HEIGHT : HEIGHT, a.height) + (this.onDock() ? SINK : 0);
+    const { size, text } = this.nestView.look;
+    const width = Math.min(Math.round(Math.max(WIDTH * text, 172 * size + 2 * MARGIN)), a.width);
+    const waiting = this.state?.view === 'setup' && (!this.state.folder || !!this.state.change);
+    const height = Math.min(Math.round((waiting ? DROP_HEIGHT : HEIGHT) * Math.max(1, text)), a.height) + (this.onDock() ? SINK : 0);
     const bottom = a.y + a.height + (this.onDock() ? SINK : 0);
 
     let x = a.x + a.width - width; // the corner by the clock
-    if (this.spot !== null) x = b.x + this.spot * b.width - BIRD_X;
-    else if (this.onDock()) x = b.x + b.width / 2 + Math.max(60, this.dock / 2 - 130) - BIRD_X;
+    if (this.spot !== null) x = b.x + this.spot * b.width - this.birdX(width);
+    else if (this.onDock()) x = b.x + b.width / 2 + Math.max(60, this.dock / 2 - 130) - this.birdX(width);
     x = Math.round(Math.min(a.x + a.width - width, Math.max(a.x, x)));
     return { x, y: bottom - height, width, height };
   }

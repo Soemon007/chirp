@@ -4,8 +4,7 @@ import { film } from './film';
 import { Ring, type Cut } from './ring';
 import { toDataUrl } from './still';
 
-/** Runs in a window nobody sees. It keeps the last half minute of the screen in memory, and only makes a video of it when told to. */
-const KEEP_MS = 30_000;
+/** Runs in a window nobody sees. It keeps the last moments of the screen in memory, and only makes a video of it when told to. */
 const FPS = 12;
 const KEY_EVERY_MS = 2000;
 const WIDTH = 1600;
@@ -14,7 +13,7 @@ const POSTER = 480;
 
 interface Snapshot { cuts: Cut[]; poster: string; format: { codec: VideoCodec; config: VideoDecoderConfig } }
 
-const ring = new Ring(KEEP_MS);
+const ring = new Ring(30_000);
 const still = new OffscreenCanvas(POSTER, 1);
 let live: { track: MediaStreamTrack; encoder: VideoEncoder } | null = null;
 let format: { codec: VideoCodec; config: VideoDecoderConfig } | null = null;
@@ -129,6 +128,7 @@ async function work(id: number, job: () => Promise<Footage | null>) {
 
 window.studio.onJob((job: StudioJob) => {
   if (job.do === 'stop') stop();
+  else if (job.do === 'keep') ring.keepMs = job.seconds * 1000;
   else if (job.do === 'hold') void snapshot().then((s) => { held = s ?? held; });
   else if (job.do === 'save') void work(job.id, () => save(job.held));
   else void work(job.id, () => film(job, (part) => window.studio.tell({ is: 'progress', id: job.id, part })));

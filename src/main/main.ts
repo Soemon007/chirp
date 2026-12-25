@@ -1,13 +1,16 @@
 import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, safeStorage, shell, systemPreferences } from 'electron';
 import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, stat } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { MockBrain, SarvamBrain } from '../core/brain';
 import { loadApiKey } from '../core/config';
 import { redactContext } from '../core/redact';
 import { SarvamClient, SarvamError } from '../core/sarvam';
 import { plan } from '../core/story';
+import type { Look } from '../shared/ipc';
+import { cleanPrefs, keysLabel, PACE, type Prefs } from '../shared/prefs';
+import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
 import type { Brain, Clip, Moment } from '../shared/types';
 import { collectContext, gitAvailable, isRepo } from '../watch/git';
 import { Nudger } from '../watch/nudger';
@@ -18,6 +21,7 @@ import { Controller, type Question } from './controller';
 import { Diary } from './diary';
 import { readDockWidth } from './dock';
 import { Settings, type KeyVault } from './settings';
+import { SettingsWindow } from './settings-window';
 import { ChirpTray } from './tray';
 import { Camera } from './picture';
 import { isSample, Preview } from './preview';
@@ -27,10 +31,11 @@ import { PerchWindow } from './window';
 
 /** Shows the character on its own with made-up content: no key, folder or commits. The packaged preview sets this in its package.json. */
 const preview = process.argv.includes('--preview') || JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).preview === true;
-const mock = preview || process.argv.includes('--mock');
+const forcedMock = preview || process.argv.includes('--mock');
 /** Filming aid: every commit can nudge, instead of one nudge per couple of hours. */
-const noCooldown = mock || process.argv.includes('--no-cooldown');
-const REPLAY_KEYS = 'CommandOrControl+Alt+R';
+const noCooldown = process.argv.includes('--no-cooldown');
+const KEY_PAGE = 'https://dashboard.sarvam.ai';
+const mac = process.platform === 'darwin';
 /** Past this many, only the user adds clips. */
 const MANY_CLIPS = 60;
 
@@ -56,15 +61,18 @@ function vault(): KeyVault | null {
 
 async function start() {
   const settings = new Settings(join(app.getPath('userData'), 'settings.json'), vault());
-  const envKey = mock ? null : loadApiKey([app.getAppPath(), process.cwd()]);
+  const envKey = forcedMock ? null : loadApiKey([app.getAppPath(), process.cwd()]);
   const apiKey = () => settings.key ?? envKey;
+  /** Sample text instead of Sarvam. */
+  const mock = () => forcedMock || (settings.sample && !apiKey());
 
-  let cached: { key: string | null; brain: Brain } | null = null;
+  let cached: { key: string | null; suffix: string; brain: Brain } | null = null;
   const brain = (): Brain => {
-    const key = mock ? null : apiKey();
-    if (!cached || cached.key !== key) {
-      if (!mock && !key) throw new Error('No Sarvam key yet');
-      cached = { key, brain: show ? show.brain(settings.suffix) : key ? new SarvamBrain(new SarvamClient(key), { suffix: settings.suffix }) : new MockBrain({ suffix: settings.suffix }) };
+    const key = mock() ? null : apiKey();
+    const { suffix } = settings;
+    if (!cached || cached.key !== key || cached.suffix !== suffix) {
+      if (!mock() && !key) throw new Error('No Sarvam key yet');
+      cached = { key, suffix, brain: show ? show.brain(suffix) : key ? new SarvamBrain(new SarvamClient(key), { suffix }) : new MockBrain({ suffix }) };
     }
     return cached.brain;
   };
@@ -72,20 +80,25 @@ async function start() {
   /** The preview only borrows a folder's name, so it is kept apart from the real setting. */
   let pretendFolder: string | null = null;
   const folder = () => (preview ? pretendFolder : settings.folder);
-  const setup = () => ({ hasKey: mock || !!apiKey(), folder: folder(), ...(preview ? { pretend: true } : {}), ...(settings.replay ? {} : { offerReplay: true }) });
+  const setup = () => ({ hasKey: mock() || !!apiKey(), ...(mock() && !forcedMock ? { sample: true } : {}), folder: folder(), ...(preview ? { pretend: true } : {}), ...(settings.replay ? {} : { offerReplay: true }) });
   const isSetUp = () => { const s = setup(); return s.hasKey && !!s.folder; };
 
   const show = preview ? new Preview({
     language: () => settings.language,
     waiting: () => diary.waiting().length,
+    pushy: () => settings.prefs.pushy,
     nudge: (n) => controller.onNudge(n, samplePicture()),
     question: (q) => void ask(q),
-    asleep: () => { if (controller.state.view === 'setup') controller.hide(); },
+    asleep: () => { if (controller.state.view === 'setup' && !controller.state.change) controller.hide(); },
   }) : null;
   const samplePicture = () => camera.file(join(__dirname, 'renderer', 'assets', 'sample.png'));
   let diary = new Diary();
 
-  const perch = new PerchWindow(settings.spot, await readDockWidth(), (spot) => { settings.spot = spot; });
+  const look = (): Look => {
+    const { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds } = settings.prefs;
+    return { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds };
+  };
+  const perch = new PerchWindow(settings.spot, await readDockWidth(), (spot) => { settings.spot = spot; settingsWindow.refresh(); }, look());
   const data = app.getPath('userData');
   mkdirSync(data, { recursive: true });
   const folderPicture = join(data, 'folder.png');
@@ -98,7 +111,7 @@ async function start() {
   const showDot = (saved = false) => perch.replay(!settings.replay || !folder() ? 'off' : saved ? 'saved' : studio.keeping ? 'on' : 'paused');
   const studio = new Studio(() => showDot());
   const watchScreen = () => {
-    studio.keep(settings.replay && !replayPaused && !settings.paused && !!folder());
+    studio.keep(settings.replay && !replayPaused && !settings.paused && !!folder(), settings.prefs.clipSeconds);
     showDot();
   };
 
@@ -118,7 +131,7 @@ async function start() {
   }
   /** Chirp films by itself only until there is plenty. */
   const candid = async (moment: Moment): Promise<Clip | null> => {
-    if (moment.kind === 'logged' || diary.all().filter((e) => e.clip).length >= MANY_CLIPS) return null;
+    if (!settings.prefs.candid || moment.kind === 'logged' || diary.all().filter((e) => e.clip).length >= MANY_CLIPS) return null;
     return capture(basename(moment.file), moment.kind === 'results');
   };
   /** Every question comes with what was on the screen, if that is being kept. */
@@ -141,19 +154,19 @@ async function start() {
     void ask({ moment: { kind: 'logged' }, line, speech: null, clip });
   }
 
-  async function turnReplay(on: boolean) {
+  async function turnReplay(on: boolean, tell = true) {
     settings.replay = on;
     replayPaused = false;
     if (on && !Studio.allowed()) await Studio.askPermission();
     watchScreen();
     updateTray();
-    if (on) controller.showReplay(Studio.allowed() ? 'on' : 'blocked');
+    if (on && (tell || !Studio.allowed())) controller.showReplay(Studio.allowed() ? 'on' : 'blocked');
   }
 
   async function film(progress: (part: number) => void) {
     const there = await Promise.all(diary.all().map((e) => reel.exists(e.clip)));
     const story = plan(diary.all().filter((_, i) => there[i]), project());
-    if (!story) throw new Plain(settings.replay ? `No clips yet. Press ${process.platform === 'darwin' ? 'Cmd+Option+R' : 'Ctrl+Alt+R'} when something happens, and I'll keep the last 30 seconds.` : 'No clips yet. Turn on the instant replay first, from my menu.');
+    if (!story) throw new Plain(settings.replay ? `No clips yet. Press ${keysLabel(settings.prefs.clipKeys, mac)} when something happens, and I'll keep the last ${settings.prefs.clipSeconds} seconds.` : 'No clips yet. Turn on the instant replay first, from my menu.');
     const clips = await Promise.all(story.used.map((e) => readFile(e.clip!.file)));
     const footage = await studio.film({ shots: story.shots, clips, nest: project(), sample: !!show && story.used.some((e) => isSample(e.answer)) }, progress);
     return { clip: await reel.keep(footage, project(), 'short'), moments: story.used.length };
@@ -226,20 +239,91 @@ async function start() {
     nudge: () => (show ? show.next() : void controller.force()),
     writePost: () => (isSetUp() ? void controller.writePost() : controller.showSetup()),
     openDiary: () => controller.showDiary(),
-    pickFolder: () => void pickFolder(),
-    editKey: () => controller.showSetup(),
+    pickFolder: () => controller.showSetup(undefined, true),
+    openSettings: () => settingsWindow.open(),
+    tour: () => controller.showTour('tour'),
     togglePause: () => { settings.paused = !settings.paused; settle(); watch(); },
-    setLanguage: (language) => { settings.language = language; updateTray(); },
     toggleReplay: () => void turnReplay(!settings.replay),
     saveClip: () => void saveClip(),
     makeShort: () => void controller.makeShort(),
-    openClips: () => void mkdir(reel.folder(project()), { recursive: true }).then(() => shell.openPath(reel.folder(project()))),
-    toggleNap: () => { settings.nap = !settings.nap; settle(); updateTray(); },
-    startOver: () => { show?.stop(); pretendFolder = null; diary = new Diary(); settle(); controller.showSetup(); },
-    toggleScreenshots: () => { settings.screenshots = !settings.screenshots; updateTray(); },
+    openClips: () => openClips(),
+    startOver: () => { show?.stop(); pretendFolder = null; diary = new Diary(); settle(); controller.showTour('welcome'); },
   });
-  const updateTray = () => show ? tray.preview(settings.language, settings.nap, settings.replay) :
-    tray.update({ folder: settings.folder, paused: settings.paused, language: settings.language, screenshots: settings.screenshots, nap: settings.nap, replay: settings.replay, problem: lastProblem && friendly(lastProblem) });
+  const updateTray = () => {
+    if (show) tray.preview(settings.prefs);
+    else tray.update({ folder: settings.folder, paused: settings.paused, prefs: settings.prefs, problem: lastProblem && friendly(lastProblem) });
+    settingsWindow.refresh();
+  };
+  const openClips = () => void mkdir(reel.folder(project()), { recursive: true }).then(() => shell.openPath(reel.folder(project())));
+
+  // ---- settings ----
+  let problem: SettingsView['problem'] = null;
+  const canStartAtLogin = app.isPackaged && process.platform !== 'linux';
+  const settingsWindow = new SettingsWindow(() => ({
+    prefs: settings.prefs, folder: folder(), key: apiKey() ? 'saved' : mock() ? 'sample' : 'none', pretend: preview,
+    login: canStartAtLogin ? app.getLoginItemSettings().openAtLogin : null, moved: settings.spot !== null, problem,
+  }), (a) => { problem = null; changeSettings(a); updateTray(); });
+
+  function changeSettings(a: SettingsAction) {
+    switch (a.type) {
+      case 'prefs': return changePrefs(a.prefs);
+      case 'key': if (!saveKey(a.key)) problem = { about: 'key', text: NOT_A_KEY }; return;
+      case 'login': return app.setLoginItemSettings({ openAtLogin: a.on });
+      case 'folder': return controller.showSetup(undefined, true);
+      case 'tour': settingsWindow.close(); return controller.showTour('tour');
+      case 'clips': return openClips();
+      case 'get-key': return void shell.openExternal(KEY_PAGE);
+      case 'reset-spot': settings.spot = null; return perch.resetSpot();
+      case 'reset': {
+        const { tellKeys, clipKeys } = settings.prefs;
+        settings.resetPrefs();
+        const now = settings.prefs;
+        if (now.tellKeys !== tellKeys || now.clipKeys !== clipKeys) registerKeys();
+        perch.resetSpot();
+        return follow(now);
+      }
+    }
+  }
+
+  function changePrefs(change: Partial<Prefs>) {
+    const before = settings.prefs;
+    const next = cleanPrefs(change, before);
+    for (const key of ['tellKeys', 'clipKeys'] as const) {
+      if (next[key] === before[key]) continue;
+      const other = key === 'tellKeys' ? before.clipKeys : before.tellKeys;
+      if (next[key] === other || globalShortcut.isRegistered(next[key]) || !globalShortcut.register(next[key], KEY_ACTIONS[key])) {
+        problem = { about: key, text: `${keysLabel(next[key], mac)} is already used by something else. Try another.` };
+        return;
+      }
+      globalShortcut.unregister(before[key]);
+    }
+    if (next.replay !== before.replay) void turnReplay(next.replay, false);
+    settings.change(next);
+    follow(next, next.size !== before.size);
+  }
+
+  /** Makes everything on screen match the settings. */
+  function follow(_prefs: Prefs, pose = false) {
+    perch.look(look(), pose);
+    settle();
+  }
+
+  const KEY_ACTIONS = { tellKeys: () => summon(), clipKeys: () => void saveClip() };
+  function registerKeys() {
+    globalShortcut.unregisterAll();
+    for (const key of ['tellKeys', 'clipKeys'] as const) {
+      if (!globalShortcut.register(settings.prefs[key], KEY_ACTIONS[key])) console.warn(`Chirp: ${settings.prefs[key]} is taken by another app. Choose other keys in the settings.`);
+    }
+  }
+
+  const NOT_A_KEY = "That doesn't look like a key. Copy it again from the Sarvam dashboard.";
+  function saveKey(key: string): boolean {
+    if (!key || /\s/.test(key)) return false;
+    settings.key = key;
+    settings.sample = false;
+    watch();
+    return true;
+  }
 
   /** (Re)starts the watcher from the current settings. */
   function watch() {
@@ -250,7 +334,11 @@ async function start() {
     const folder = settings.folder;
     if (folder) diary = new Diary(Diary.fileFor(data, folder));
     if (folder && isSetUp()) {
-      nudger = new Nudger({ repoPath: folder, brain, language: () => settings.language, store: settings.storeFor(folder), moments: () => diary.waiting().length, ...(noCooldown ? { cooldownMs: 0, questionCooldownMs: 0, settleMs: 3000 } : {}) });
+      nudger = new Nudger({ repoPath: folder, brain, language: () => settings.language, store: settings.storeFor(folder), moments: () => diary.waiting().length, 
+        voice: () => settings.prefs.voice, pushy: () => settings.prefs.pushy,
+        // Sample text costs nothing, so there every commit can count.
+        pace: () => { const p = PACE[settings.prefs.often]; const m = noCooldown || mock() ? 0 : 60_000; return { question: p.question * m, nudge: p.nudge * m }; },
+        ...(noCooldown || mock() ? { settleMs: 3000 } : {}) });
       nudger.on('question', (q) => {
         lastProblem = null;
         updateTray();
@@ -292,7 +380,10 @@ async function start() {
   }
 
   /** Chosen in the dialog or dropped on the penguin. */
-  async function giveFolder(path: string) {
+  async function giveFolder(dropped: string) {
+    if (reel.owns(dropped)) return; // its own clip, dragged out and let go too early
+    // Any file in the project will do.
+    const path = await stat(dropped).then((s) => (s.isDirectory() ? dropped : dirname(dropped)), () => dropped);
     if (show) {
       pretendFolder = path;
       settle();
@@ -300,9 +391,8 @@ async function start() {
       show.moveIn(!settings.replay);
       return;
     }
-    if (!(await stat(path).then((s) => s.isDirectory(), () => false))) return controller.showSetup("That's a file. Give me the folder your project is in.");
-    if (!(await gitAvailable())) return controller.showSetup("I can't find Git on this computer. Install it from git-scm.com, then choose the folder again.");
-    if (!(await isRepo(path))) return controller.showSetup("That folder isn't a Git repository. Choose the one your project's commits are in.");
+    if (!(await gitAvailable())) return controller.showSetup("I can't find Git on this computer. Install it from git-scm.com, then give me the folder again.", true);
+    if (!(await isRepo(path))) return controller.showSetup(`There is no Git in ${basename(path) || path}. Give me the folder your commits are in.`, true);
     settings.folder = path;
     watch();
     settle();
@@ -318,8 +408,9 @@ async function start() {
         title: 'Choose your project folder', buttonLabel: 'Watch this folder', properties: ['openDirectory'],
         ...(settings.folder ? { defaultPath: settings.folder } : {}),
       };
-      const inSetup = controller.state.view === 'setup';
-      const { filePaths } = await (inSetup ? dialog.showOpenDialog(perch.win, options) : dialog.showOpenDialog(options));
+      // On its own: as a sheet it would hang off a see-through window.
+      if (mac) app.focus({ steal: true });
+      const { filePaths } = await dialog.showOpenDialog(options);
       if (filePaths[0]) await giveFolder(filePaths[0]);
     } finally {
       picking = false;
@@ -349,19 +440,21 @@ async function start() {
     else if (action.type === 'clip-show') { if (reel.owns(action.file)) shell.showItemInFolder(action.file); }
     else if (action.type === 'clip-drag') { if (reel.owns(action.file)) e.sender.startDrag({ file: action.file, icon: nativeImage.createFromPath(join(__dirname, 'renderer', 'assets', 'clip.png')) }); }
     else if (action.type === 'save-key') {
-      if (!action.key || /\s/.test(action.key)) return controller.showSetup("That doesn't look like a key. Copy it again from the Sarvam dashboard.");
-      settings.key = action.key;
+      controller.showSetup(saveKey(action.key) ? undefined : NOT_A_KEY);
+    } else if (action.type === 'sample-mode') {
+      settings.sample = true;
       watch();
       controller.showSetup();
+    } else if (action.type === 'get-key') void shell.openExternal(KEY_PAGE);
+    else if (action.type === 'open-settings') settingsWindow.open();
+    else if (action.type === 'tour-start') controller.showTour('tour');
+    else if (action.type === 'tour-end') {
+      settings.toured = true;
+      if (isSetUp()) controller.hide(); else controller.showSetup();
     } else controller.handle(action);
   });
 
-  if (!globalShortcut.register('CommandOrControl+Shift+Y', summon)) {
-    console.warn('Chirp: Ctrl+Shift+Y is taken by another app; use the tray icon instead.');
-  }
-  if (!globalShortcut.register(REPLAY_KEYS, () => void saveClip())) {
-    console.warn('Chirp: the shortcut for saving a clip is taken by another app; use the tray menu instead.');
-  }
+  registerKeys();
   app.on('second-instance', summon);
 
   let quitting = false;
@@ -376,12 +469,13 @@ async function start() {
   if (show) {
     updateTray();
     settle(); // takes the icon off a folder that a crash left behind
-    controller.showSetup();
+    if (settings.toured) controller.showSetup(); else controller.showTour('welcome');
     return;
   }
   settle();
   watch();
-  if (!isSetUp()) controller.showSetup();
+  if (!settings.toured && !isSetUp()) controller.showTour('welcome');
+  else if (!isSetUp()) controller.showSetup();
 }
 
 if (!app.requestSingleInstanceLock()) {

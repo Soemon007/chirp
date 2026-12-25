@@ -7,6 +7,8 @@ export type StudioJob =
   /** Set this moment apart, in case it turns out to matter. */
   | { do: 'hold' }
   | { do: 'stop' }
+  /** How much to remember. */
+  | { do: 'keep'; seconds: number }
   /** `held`: the moment set apart earlier, if there is one. */
   | { do: 'save'; id: number; held: boolean }
   | { do: 'film'; id: number; shots: Shot[]; clips: Uint8Array[]; nest: string; sample: boolean };

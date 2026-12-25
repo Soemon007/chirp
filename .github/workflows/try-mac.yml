@@ -53,8 +53,8 @@ jobs:
           post(.leftMouseUp, to); usleep(300000)
           Y
           swiftc drag.swift -o drag
-          mkdir -p ~/Desktop/show/harbour-app; git init -q ~/Desktop/show/harbour-app
-          osascript -e 'tell application "Finder"' -e 'activate' -e 'open folder "show" of desktop' -e 'delay 1' -e 'set w to front Finder window' -e 'set bounds of w to {60, 90, 460, 400}' -e 'set current view of w to icon view' -e 'set toolbar visible of w to false' -e 'delay 1' -e 'set position of folder "harbour-app" of folder "show" of desktop to {150, 90}' -e 'end tell' || true
+          mkdir -p ~/Desktop/show/harbour-app; git init -q ~/Desktop/show/harbour-app; mkdir ~/Desktop/show/second-app
+          osascript -e 'tell application "Finder"' -e 'activate' -e 'open folder "show" of desktop' -e 'delay 1' -e 'set w to front Finder window' -e 'set bounds of w to {60, 90, 460, 400}' -e 'set current view of w to icon view' -e 'set toolbar visible of w to false' -e 'delay 1' -e 'set position of folder "harbour-app" of folder "show" of desktop to {150, 90}' -e 'set position of folder "second-app" of folder "show" of desktop to {265, 90}' -e 'end tell' || true
           sleep 2; ("Chirp Preview.app/Contents/MacOS/Chirp Preview" --remote-debugging-port=9333 > app.log 2>&1 &)
           cat > t.mjs <<'X'
           import {execSync} from 'node:child_process';
@@ -72,8 +72,9 @@ jobs:
           const S=n=>{execSync(`screencapture -x -C -t jpg ${n}.jpg`,{timeout:15000});console.log('took',n)};
           await sleep(2500);S('w1');console.log(await at());
           await ev(`window.L=[];for(const t of ['dragenter','dragover','dragleave','drop'])addEventListener(t,e=>{if(L.at(-1)?.[0]!==t)L.push([t,e.clientX,e.clientY,e.dataTransfer?.types.join(),e.dataTransfer?.effectAllowed])},true)`);
-          const {spawn}=await import('node:child_process');const d=spawn('./drag',['209','210','905','560'],{stdio:'inherit'});await sleep(3300);S('w2');await new Promise(r=>d.on('exit',r));await sleep(1200);S('w3');
-          console.log('EVENTS',await ev(`JSON.stringify(L)`),'NEST',await ev(`document.getElementById('nest-name').textContent`),'TEXT',await ev(`document.getElementById('bubble').innerText`));
-          await sleep(300);S('w4');S('w5');execSync('pkill -f "MacOS/Chirp Preview" || true');process.exit();
+          const {spawn}=await import('node:child_process');const drag=async(a,n)=>{const d=spawn('./drag',a.map(String),{stdio:'inherit'});await sleep(3300);S(n);await new Promise(r=>d.on('exit',r));await sleep(1200)};
+          const info=async()=>console.log('EVENTS',await ev(`L.filter(l=>l[0]=='drop').length`),'NEST',await ev(`document.getElementById('nest-name').textContent`),'TEXT',await ev(`document.getElementById('bubble').innerText.replaceAll('\\n',' ')`));
+          await ev(`chirp.send({type:'tour-end'})`);await sleep(1200);await drag([209,210,905,600],'w2');await info();S('w3');await ev(`chirp.send({type:'close'})`);await sleep(1500);
+          await drag([325,210,905,650],'w4');await info();S('w5');execSync('pkill -f "MacOS/Chirp Preview" || true');process.exit();
           X
           node t.mjs || true; for f in w1 w2 w3 w4 w5; do base64 -i $f.jpg | tr -d '\n' | fold -w 3000 | sed "s/^/IMG $f /"; echo; sleep 1; done; true

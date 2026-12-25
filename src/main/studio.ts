@@ -12,6 +12,7 @@ export class Studio {
   private loaded: Promise<void> | null = null;
   private wanted = false;
   private away = false;
+  private seconds = 30;
   private running = false;
   /** Pictures are really coming in. */
   private live = false;
@@ -40,7 +41,9 @@ export class Studio {
     await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => []);
   }
 
-  keep(on: boolean) {
+  keep(on: boolean, seconds: number) {
+    if (seconds !== this.seconds) this.send({ do: 'keep', seconds });
+    this.seconds = seconds;
     this.wanted = on;
     this.apply();
   }
@@ -80,6 +83,7 @@ export class Studio {
     }
     this.running = true;
     void this.open()
+      .then(() => this.send({ do: 'keep', seconds: this.seconds }))
       .then(() => this.win!.webContents.executeJavaScript('startReplay()', true))
       .then(() => { if (this.running) { this.live = true; this.changed(true); } else this.send({ do: 'stop' }); }, (e: Error) => this.lost(e.message));
   }

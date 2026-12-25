@@ -96,6 +96,7 @@ export interface Stage {
   language(): Language;
   /** Answers in the diary that no post has used. */
   waiting(): number;
+  pushy(): boolean;
   nudge(n: Nudge): void;
   question(q: Question): void;
   asleep(): void;
@@ -164,9 +165,10 @@ export class Preview {
       this.asked = now.answer;
       return this.ask(now.moment);
     }
-    const level = (i - MOMENTS.length) as Nudge['level'];
+    const many = i - MOMENTS.length;
+    const level = (this.stage.pushy() ? many : 0) as Nudge['level'];
     const ctx = context();
-    const line = fallbackLine(ctx, { language: this.stage.language(), asked: level, unposted: COUNTS[level]!, moments: this.stage.waiting() });
+    const line = fallbackLine(ctx, { language: this.stage.language(), asked: level, unposted: COUNTS[many]!, moments: this.stage.waiting() });
     this.stage.nudge({ ctx, line: line.text, speech: null, standIn: this.voice(line), level });
   }
 }

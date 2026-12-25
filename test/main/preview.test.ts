@@ -15,7 +15,7 @@ function make(language: Language = 'hinglish') {
     language: () => language, waiting: () => 0,
     nudge: (n) => { seen.push(`nudge ${n.level}`); nudges.push(n); },
     question: (q) => { seen.push(q.moment.kind); questions.push(q); },
-    asleep: () => p.dismissed(),
+    pushy: () => true, asleep: () => p.dismissed(),
   });
   return { p, seen, nudges, questions };
 }
