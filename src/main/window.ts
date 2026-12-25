@@ -94,7 +94,10 @@ export class PerchWindow {
   }
 
   private bounds() {
-    const a = screen.getPrimaryDisplay().workArea;
+    const display = screen.getPrimaryDisplay();
+    const a = { ...display.workArea };
+    // The Dock doesn't reach the corner the way the taskbar does, so on a Mac the bird rises from the screen edge beside it.
+    if (process.platform === 'darwin') a.height = display.bounds.y + display.bounds.height - a.y;
     const width = Math.min(WIDTH, a.width);
     const height = Math.min(HEIGHT, a.height);
     return { x: a.x + a.width - width, y: a.y + a.height - height, width, height };

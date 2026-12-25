@@ -1,4 +1,4 @@
-import { clipboard, ClipboardItem, desktopCapturer, screen, systemPreferences, type BrowserWindow, type NativeImage } from 'electron';
+import { clipboard, ClipboardItem, desktopCapturer, nativeImage, screen, systemPreferences, type BrowserWindow, type NativeImage } from 'electron';
 import type { PictureChoice } from '../shared/ipc';
 import type { Picture } from './controller';
 
@@ -35,6 +35,11 @@ export class Camera {
     } catch {
       return null;
     }
+  }
+
+  /** A stand-in screenshot for the preview. */
+  file(path: string): Picture | null {
+    return this.keep(nativeImage.createFromPath(path));
   }
 
   async windows(): Promise<PictureChoice[]> {

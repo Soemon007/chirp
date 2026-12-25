@@ -9,12 +9,15 @@
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --mock",
+    "preview": "npm run build && electron . --preview",
+    "package:mac-preview": "npm run build && node scripts/package-mac-preview.mjs",
     "chirp": "npm run build && node dist/cli.js",
     "smoke": "npm run build && node scripts/smoke.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "electron": "^45.8.2",
     "esbuild": "^0.28.2",

@@ -30,7 +30,13 @@ Chirp asks for your project folder and your Sarvam key. After that, commit somet
 - `npm run demo` tries the app without a key. Drafts are marked `[sample]`.
 - `npm start -- --no-cooldown` lets every commit trigger a check. Normally Chirp waits two hours between nudges.
 
-It also runs on a Mac for development.
+## See it on a Mac
+
+`npm run preview` shows the character with made-up content. It needs no key, folder or commits: the bird rises from the bottom of the screen, comes back angrier each time you click **Not now**, and opens a sample draft when you pick X or LinkedIn. It speaks with the Mac's own Hindi voice, not Sarvam's. To quit, use the menu bar icon.
+
+`npm run package:mac-preview` turns the preview into an app you can double-click, for Macs with Apple silicon.
+
+The full app runs on a Mac too, with `npm start` or `npm run demo`.
 
 ## Try it in five minutes
 

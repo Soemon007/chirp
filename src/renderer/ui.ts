@@ -100,7 +100,7 @@ function picturePart(s: View<'draft'>): HTMLElement {
   const list = () => chirp.send({ type: 'picture-list' });
   if (s.choices) {
     return h('div', { class: 'picker' },
-      h('div', { class: 'row' }, h('span', { class: 'label' }, s.choices.length ? 'Pick a window' : 'No windows found'), h('span', { class: 'gap' }),
+      h('div', { class: 'row' }, h('span', { class: 'label' }, s.choices.length ? 'Pick a window' : isMac ? 'Allow Chirp in System Settings, Privacy, Screen Recording' : 'No windows found'), h('span', { class: 'gap' }),
         button('Cancel', 'link', () => chirp.send({ type: 'picture-cancel' }))),
       h('div', { class: 'windows' }, ...s.choices.map((c) =>
         h('button', { type: 'button', class: 'window', title: c.name, onclick: () => chirp.send({ type: 'picture-pick', id: c.id }) },
@@ -292,7 +292,10 @@ function render(s: UiState) {
   else if (before === s.view && s.view !== 'nudge') bubble.classList.remove('arriving', 'changing');
   else restart(bubble, 'changing');
   (afterMount as (() => void) | null)?.();
-  if (s.view === 'nudge') void bird.say(s.speech, s.line.length);
+  if (s.view === 'nudge') {
+    if (s.standIn) bird.standIn(s.standIn.text, s.standIn.lang, s.line.length);
+    else void bird.say(s.speech, s.line.length);
+  }
   hitTest();
 }
 

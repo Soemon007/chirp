@@ -19,6 +19,10 @@ export interface TrayActions {
   toggleScreenshots(): void;
 }
 
+const languages = (language: Language, actions: TrayActions) =>
+  ([['hinglish', 'Hinglish'], ['english', 'English']] as const).map(([id, label]) =>
+    ({ label, type: 'radio' as const, checked: language === id, click: () => actions.setLanguage(id) }));
+
 export class ChirpTray {
   private readonly tray: Tray;
   private menu = Menu.buildFromTemplate([]);
@@ -33,6 +37,21 @@ export class ChirpTray {
     }
   }
 
+  /** The preview has no project or key, so its menu only drives the character. */
+  preview(language: Language) {
+    const { actions } = this;
+    this.tray.setToolTip('Chirp preview');
+    this.menu = Menu.buildFromTemplate([
+      { label: 'Chirp preview, sample text only', enabled: false },
+      { type: 'separator' },
+      { label: 'Call the bird', accelerator: 'CommandOrControl+Shift+Y', registerAccelerator: false, click: actions.summon },
+      { label: 'Language', submenu: languages(language, actions) },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]);
+    if (process.platform !== 'darwin') this.tray.setContextMenu(this.menu);
+  }
+
   update({ folder, paused, problem, language, screenshots }: TrayView) {
     const name = folder ? basename(folder) || folder : null;
     const status = !name ? 'No folder yet' : paused ? `Paused: ${name}` : `Watching: ${name}`;
@@ -45,8 +64,7 @@ export class ChirpTray {
       { label: 'Nudge me now', accelerator: 'CommandOrControl+Shift+Y', registerAccelerator: false, click: actions.summon },
       { label: paused ? 'Resume' : 'Pause', enabled: !!folder, click: actions.togglePause },
       { type: 'separator' },
-      { label: 'Language', submenu: ([['hinglish', 'Hinglish'], ['english', 'English']] as const).map(([id, label]) =>
-        ({ label, type: 'radio' as const, checked: language === id, click: () => actions.setLanguage(id) })) },
+      { label: 'Language', submenu: languages(language, actions) },
       { label: 'Take a screenshot for the post', type: 'checkbox', checked: screenshots, click: actions.toggleScreenshots },
       { label: 'Change folder…', click: actions.pickFolder },
       { label: 'Sarvam key…', click: actions.editKey },

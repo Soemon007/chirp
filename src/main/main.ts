@@ -1,4 +1,5 @@
 import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, safeStorage, shell } from 'electron';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MockBrain, SarvamBrain } from '../core/brain';
 import { loadApiKey } from '../core/config';
@@ -13,11 +14,16 @@ import { Controller } from './controller';
 import { Settings, type KeyVault } from './settings';
 import { ChirpTray } from './tray';
 import { Camera } from './picture';
+import { Preview } from './preview';
 import { PerchWindow } from './window';
 
-const mock = process.argv.includes('--mock');
+/** Shows the character on its own with made-up content: no key, folder or commits. The packaged preview sets this in its package.json. */
+const preview = process.argv.includes('--preview') || JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).preview === true;
+const mock = preview || process.argv.includes('--mock');
 /** Filming aid: every commit can nudge, instead of one nudge per couple of hours. */
 const noCooldown = mock || process.argv.includes('--no-cooldown');
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function friendly(e: unknown): string {
   return e instanceof SarvamError ? e.friendly : 'Something went wrong on my side. Try again in a moment.';
@@ -43,13 +49,15 @@ function start() {
     const key = mock ? null : apiKey();
     if (!cached || cached.key !== key) {
       if (!mock && !key) throw new Error('No Sarvam key yet');
-      cached = { key, brain: key ? new SarvamBrain(new SarvamClient(key), { suffix: settings.suffix }) : new MockBrain({ suffix: settings.suffix }) };
+      cached = { key, brain: show ? Object.assign(new MockBrain(), { draft: async () => (await pause(1600), show.drafts(settings.suffix)) }) : key ? new SarvamBrain(new SarvamClient(key), { suffix: settings.suffix }) : new MockBrain({ suffix: settings.suffix }) };
     }
     return cached.brain;
   };
 
   const setup = () => ({ hasKey: mock || !!apiKey(), folder: settings.folder });
   const isSetUp = () => { const s = setup(); return s.hasKey && !!s.folder; };
+
+  const show = preview ? new Preview(() => settings.language, (n) => controller.onNudge(n, camera.file(join(__dirname, 'renderer', 'assets', 'sample.png')))) : null;
 
   const perch = new PerchWindow();
   const camera = new Camera(perch.win);
@@ -58,7 +66,7 @@ function start() {
   let nudged = false;
 
   const controller = new Controller({
-    push: (s) => perch.push(s),
+    push: (s) => { perch.push(s); if (s.view === 'hidden') show?.dismissed(); },
     brain,
     redact: redactContext,
     friendly,
@@ -73,7 +81,7 @@ function start() {
     listWindows: () => camera.windows(),
     takeWindow: (id) => camera.window(id),
     language: () => settings.language,
-    posted: () => void nudger?.posted(),
+    posted: () => { show?.posted(); void nudger?.posted(); },
     forceNudge: async () => {
       if (!nudger) return;
       lastProblem = null;
@@ -91,7 +99,7 @@ function start() {
     setLanguage: (language) => { settings.language = language; updateTray(); },
     toggleScreenshots: () => { settings.screenshots = !settings.screenshots; updateTray(); },
   });
-  const updateTray = () =>
+  const updateTray = () => show ? tray.preview(settings.language) :
     tray.update({ folder: settings.folder, paused: settings.paused, language: settings.language, screenshots: settings.screenshots, problem: lastProblem && friendly(lastProblem) });
 
   /** (Re)starts the watcher from the current settings. */
@@ -124,6 +132,7 @@ function start() {
   /** The user called: bring up a nudge, or hand the keyboard to the bubble that is already there. */
   function summon() {
     if (controller.state.view !== 'hidden') perch.focus();
+    else if (show) show.summon();
     else if (!isSetUp()) controller.showSetup();
     else void controller.force();
   }
@@ -173,13 +182,18 @@ function start() {
 
   let quitting = false;
   app.on('before-quit', () => { quitting = true; });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); nudger?.stop(); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); nudger?.stop(); show?.stop(); });
   perch.win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault(); // Alt+F4 puts the bird away; Quit is in the tray menu.
     controller.hide();
   });
 
+  if (show) {
+    updateTray();
+    show.start();
+    return;
+  }
   watch();
   if (!isSetUp()) controller.showSetup();
 }

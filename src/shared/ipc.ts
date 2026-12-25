@@ -3,13 +3,15 @@ import type { CommitInfo, Drafts, Language, Platform, Speech } from './types';
 /** A screenshot the user can paste into the post. It never leaves the computer. */
 export interface PictureView { preview: string }
 export interface PictureChoice { id: string; name: string; preview: string }
+/** Preview only: read out by the computer's own voice, because there is no Sarvam key to make a real one. */
+export interface StandInVoice { text: string; lang: string }
 export type ClipboardHolds = 'text' | 'picture';
 
 /** The single state the renderer draws. Main owns it and pushes every change. */
 export type UiState =
   | { view: 'hidden' }
   | { view: 'setup'; hasKey: boolean; folder: string | null; error?: string }
-  | { view: 'nudge'; line: string; speech: Speech | null; level: 0 | 1 | 2 | 3; mock: boolean }
+  | { view: 'nudge'; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3; mock: boolean }
   | { view: 'drafting'; platform: Platform; mock: boolean }
   | { view: 'draft'; platform: Platform; drafts: Drafts; commits: CommitInfo[]; sentSummary: string; mock: boolean;
       language: Language; picture: PictureView | null; /** Open windows to pick from, while the picker is open. */ choices: PictureChoice[] | null }

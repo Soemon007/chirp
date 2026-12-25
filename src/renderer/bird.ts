@@ -95,8 +95,30 @@ export class Bird {
       : flap(audio.currentTime * 1000)));
   }
 
+  /** Speaks with the computer's own voice. Stays silent if it has none for the language. */
+  standIn(text: string, lang: string, chars: number) {
+    this.hush();
+    const run = this.run;
+    const speak = () => {
+      const voices = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-') === lang);
+      const voice = voices.find((v) => /premium|enhanced/i.test(v.name)) ?? voices[0];
+      if (!voice) return this.chatter(run, Math.min(2200, 400 + chars * 28));
+      const u = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang });
+      u.onstart = () => { if (run === this.run) { const start = performance.now(); this.animate(run, () => flap(performance.now() - start)); } };
+      u.onend = u.onerror = () => { if (run === this.run) this.hush(); };
+      speechSynthesis.speak(u);
+    };
+    // The list is empty until the system has loaded it.
+    if (speechSynthesis.getVoices().length) return speak();
+    let asked = false;
+    const once = () => { if (!asked && run === this.run) { asked = true; speak(); } };
+    speechSynthesis.addEventListener('voiceschanged', once, { once: true });
+    setTimeout(once, 700);
+  }
+
   hush() {
     this.run++;
+    speechSynthesis.cancel();
     cancelAnimationFrame(this.frame);
     this.audio?.pause();
     this.audio = null;

@@ -1,9 +1,9 @@
-import type { ClipboardHolds, PictureChoice, PictureView, UiAction, UiState } from '../shared/ipc';
+import type { ClipboardHolds, PictureChoice, PictureView, StandInVoice, UiAction, UiState } from '../shared/ipc';
 import type { ActivityContext, Brain, Drafts, Language, Platform, Speech } from '../shared/types';
 import { planOpen } from './compose';
 import { sentSummary } from './summary';
 
-export interface Nudge { ctx: ActivityContext; line: string; speech: Speech | null; level: 0 | 1 | 2 | 3 }
+export interface Nudge { ctx: ActivityContext; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3 }
 
 /** A screenshot. The camera keeps the full-size image; this is the handle to it. */
 export type Picture = PictureView;
@@ -58,7 +58,7 @@ export class Controller {
     this.drafts = null;
     this.picture = picture;
     this.choices = null;
-    this.show({ view: 'nudge', line: n.line, speech: n.speech, level: n.level, mock: this.deps.brain().isMock });
+    this.show({ view: 'nudge', line: n.line, speech: n.speech, level: n.level, mock: this.deps.brain().isMock, ...(n.standIn ? { standIn: n.standIn } : {}) });
     return true;
   }
 
