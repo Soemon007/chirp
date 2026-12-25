@@ -17,6 +17,8 @@ The screenshots show sample mode, which runs without a model.
 You need Windows 10 or 11, [Node.js 22 or newer](https://nodejs.org), [Git](https://git-scm.com) and a key from the [Sarvam dashboard](https://dashboard.sarvam.ai).
 
 ```
+git clone https://github.com/Soemon007/chirp.git
+cd chirp
 npm install
 npm start
 ```
@@ -29,6 +31,34 @@ Chirp asks for your project folder and your Sarvam key. After that, commit somet
 - `npm start -- --no-cooldown` lets every commit trigger a check. Normally Chirp waits two hours between nudges.
 
 It also runs on a Mac for development.
+
+## Try it in five minutes
+
+You can do the first part without a key.
+
+1. Run `npm run demo`. A bird rises above the taskbar. Click **Choose folder** and pick the `chirp` folder you just cloned.
+2. Open a second terminal in that folder and make an empty commit. It stays on your computer as long as you don't push.
+   ```
+   git commit --allow-empty -m "Add a dark mode"
+   ```
+   The bird pops up within about five seconds: *"Add a dark mode" ho gaya! Post kar dein?*
+3. Click **Not now** and commit again, three more times. The bird gets grumpier each time and starts counting your commits.
+4. Click **X**. Switch between Hinglish and English, check the screenshot, then click **Open X**. The post is filled in and Ctrl+V adds the picture. Close the tab without posting.
+
+Now the real thing. Right-click the tray icon and quit, then run `npm start -- --no-cooldown` and paste your Sarvam key.
+
+5. Commit something that sounds worth sharing. This time Prism decides whether the bird comes up, Sarvam 105B writes the line and both drafts, and you hear Bulbul say it. The badge that says "sample" is gone.
+6. Commit something dull, such as `Fix typo`. The bird should stay quiet.
+
+To undo the practice commits, run `git reset --soft origin/main`.
+
+| If this happens | Do this |
+|---|---|
+| The bird doesn't come up | Press Ctrl+Shift+Y. In live mode, Prism may have decided the commit wasn't worth a post. |
+| No tray icon | Look behind the `^` arrow next to the clock. |
+| "I can't find Git" | Install Git, open a new terminal, and start Chirp again. |
+| No sound | Sample mode is silent. In live mode, check the volume; the bubble works without the voice. |
+| PowerShell says scripts are disabled | Use Command Prompt, or type `npm.cmd` instead of `npm`. |
 
 ## How it uses Sarvam
 
@@ -70,4 +100,4 @@ Chirp has no server and never posts for you.
 | `src/main` | Electron app: tray, window, settings, opening the compose page |
 | `src/renderer` | The bird and its bubble |
 
-`npm test` runs the tests. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
+`npm test` runs the tests. `npm run smoke` starts the real app in sample mode, commits to a throwaway repo and follows a nudge to the draft; GitHub runs it on Windows after every push. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.

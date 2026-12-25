@@ -1,0 +1,104 @@
+/**
+ * Runs the real app in sample mode against a throwaway repo, commits, and follows a nudge through to the
+ * draft and the clipboard. Saves what it saw in smoke/. Stops before opening X, so nothing leaves the machine.
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const PORT = 9333;
+const out = 'smoke';
+const work = mkdtempSync(join(tmpdir(), 'chirp-smoke-'));
+const repo = join(work, 'my-project');
+const data = join(work, 'data');
+rmSync(out, { recursive: true, force: true });
+for (const dir of [out, repo, data]) mkdirSync(dir, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
+const commit = (message) => git('commit', '-q', '--allow-empty', '-m', message);
+async function until(what, check, ms = 20_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(150)) {
+    const found = await check();
+    if (found) return found;
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+git('init', '-q');
+git('config', 'user.name', 'Smoke Test');
+git('config', 'user.email', 'smoke@example.com');
+commit('Start');
+writeFileSync(join(data, 'settings.json'), JSON.stringify({ folder: repo }));
+
+const root = process.platform === 'linux' && process.getuid() === 0;
+const electron = createRequire(import.meta.url)('electron');
+const app = spawn(electron, ['.', '--mock', `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, ...(root ? ['--no-sandbox'] : [])],
+  { stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: '' } });
+
+/** The whole desktop as Windows shows it, taskbar included. */
+function desktop(name) {
+  if (process.platform !== 'win32') return;
+  const file = join(process.cwd(), out, `${name}.png`);
+  execFileSync('powershell', ['-NoProfile', '-Command', `
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+    $i.Save('${file.replaceAll("'", "''")}')`], { stdio: 'inherit' });
+}
+
+try {
+  const page = await until('the app', () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json())
+    .then((all) => all.find((t) => t.type === 'page')).catch(() => null));
+  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  const replies = new Map();
+  let id = 0;
+  socket.onmessage = (e) => { const m = JSON.parse(e.data); replies.get(m.id)?.(m); replies.delete(m.id); };
+  const call = (method, params = {}) => new Promise((resolve) => { replies.set(++id, resolve); socket.send(JSON.stringify({ id, method, params })); });
+  const run = async (expression) => {
+    const { result } = await call('Runtime.evaluate', { expression, returnByValue: true });
+    if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'Page script failed');
+    return result?.result?.value;
+  };
+  const picture = async (name) => {
+    await sleep(900); // let the bird settle
+    const { result } = await call('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(out, `${name}-window.png`), Buffer.from(result.data, 'base64'));
+    desktop(name);
+  };
+  const click = (label) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('No button: ' + ${JSON.stringify(label)}); b.click(); })()`);
+  const view = (name) => until(`the ${name} view`, () => run(`document.getElementById('bubble').dataset.view === '${name}' && !document.getElementById('bubble').classList.contains('leaving')`));
+
+  await sleep(2500); // the watcher reads HEAD before it starts looking for changes
+  let last = '';
+  for (const [i, message] of ['Show tide times for the nearest harbour', 'Add a dark mode', 'Remember the last harbour', 'Warn when the tide turns'].entries()) {
+    commit(message);
+    last = await until(`nudge ${i + 1}`, async () => {
+      const line = await run(`document.getElementById('bubble').classList.contains('leaving') ? '' : document.querySelector('.line')?.getAttribute('aria-label') ?? ''`);
+      return line && line !== last && line;
+    });
+    console.log(`Nudge ${i + 1}: ${last}`);
+    if (i === 0) await picture('1-first-nudge');
+    if (i === 3) await picture('2-fourth-nudge');
+    if (i < 3) { await click('Not now'); await sleep(700); }
+  }
+  if (!last.startsWith('4 commits, zero posts')) throw new Error(`The fourth nudge should count the commits, but was: ${last}`);
+
+  await click('X');
+  await view('draft');
+  await picture('3-draft');
+  const text = await run(`document.getElementById('post').value`);
+  if (!text.startsWith('[sample]')) throw new Error(`Unexpected draft: ${text}`);
+  const shot = await run(`!!document.querySelector('.thumb img')`);
+  console.log(`Screenshot next to the draft: ${shot ? 'yes' : 'no'}`);
+  await click('English');
+  if ((await run(`document.getElementById('post').value`)) === text) throw new Error('Switching to English did not change the draft');
+  console.log('Smoke test passed');
+} finally {
+  app.kill();
+}
+process.exit();
