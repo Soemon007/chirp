@@ -99,7 +99,7 @@ export interface Stage {
   asleep(): void;
 }
 
-/** Plays the whole story: the bird moves into a folder, naps, wakes up to ask about three moments, then wants a post and gets pushier each time. */
+/** Plays the whole story: the penguin moves into a folder, naps, wakes up to ask about three moments, then wants a post and gets pushier each time. */
 export class Preview {
   /** The next thing to happen: first the moments, then the nudges. */
   private scene = 0;
@@ -124,7 +124,7 @@ export class Preview {
     this.play();
   }
 
-  /** The user clicked the bird. */
+  /** The user clicked the penguin. */
   tell() {
     clearTimeout(this.timer);
     this.asked = LOGGED;
@@ -137,7 +137,7 @@ export class Preview {
     if (this.scene < LAST) this.timer = setTimeout(() => this.play(), this.scene === 0 ? NAP_MS : AGAIN_MS);
   }
 
-  /** A post was opened: the bird is happy, and leaves the user alone until called. */
+  /** A post was opened: the penguin is happy, and leaves the user alone until called. */
   posted() {
     clearTimeout(this.timer);
     this.scene = LAST;

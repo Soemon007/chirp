@@ -177,7 +177,7 @@ export class Controller {
     }
   }
 
-  /** Folders, the key and waking the bird need Electron, so main handles those. */
+  /** Folders, the key and waking the penguin need Electron, so main handles those. */
   handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' }>): void {
     switch (a.type) {
       case 'answer':

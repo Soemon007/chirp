@@ -5,7 +5,7 @@ export interface PictureView { preview: string }
 export interface PictureChoice { id: string; name: string; preview: string }
 /** Preview only: read out by the computer's own voice, because there is no Sarvam key to make a real one. */
 export interface StandInVoice { text: string; lang: string }
-/** The folder the bird sleeps in, drawn as its nest. */
+/** The folder the penguin sleeps in, drawn as its nest. */
 export interface NestView {
   /** Null until the user has given it one. */
   name: string | null;
@@ -58,7 +58,7 @@ export type UiAction =
   | { type: 'pick-folder' }
   | { type: 'drop-folder'; path: string }
   | { type: 'sample-folder' }
-  /** The sleeping bird was clicked. */
+  /** The sleeping penguin was clicked. */
   | { type: 'wake' }
   | { type: 'save-key'; key: string }
   | { type: 'retry' }
@@ -70,7 +70,7 @@ export interface ChirpApi {
   /** Whether the pointer is over something clickable; elsewhere the window lets clicks through. */
   setInteractive(on: boolean): void;
   onNest(cb: (n: NestView) => void): void;
-  /** A folder dropped on the bird. Only the preload script can learn its path. */
+  /** A folder dropped on the penguin. Only the preload script can learn its path. */
   dropFolder(file: File): void;
   /** Asks the system for the microphone. False when the user has said no. */
   microphone(): Promise<boolean>;

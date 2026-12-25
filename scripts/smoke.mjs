@@ -48,16 +48,16 @@ function desktop(name) {
     $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $i.Save('${file.replaceAll("'", "''")}')
-    # Find the bird by the green folder it sits in, to check that it really stands on the taskbar.
+    # Find the penguin by the orange folder it sits in, to check that it really stands on the taskbar.
     $w = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $left = 99999; $right = -1; $low = -1
     for ($x = [Math]::Max(0, $b.Width - 460); $x -lt $b.Width; $x += 2) { for ($y = [Math]::Max(0, $b.Height - 420); $y -lt $b.Height; $y += 2) {
       $c = $i.GetPixel($x, $y)
-      if ([Math]::Abs($c.R - 31) -lt 6 -and [Math]::Abs($c.G - 125) -lt 6 -and [Math]::Abs($c.B - 102) -lt 8) {
+      if ([Math]::Abs($c.R - 207) -lt 6 -and [Math]::Abs($c.G - 74) -lt 6 -and [Math]::Abs($c.B - 32) -lt 8) {
         $left = [Math]::Min($left, $x); $right = [Math]::Max($right, $x); $low = [Math]::Max($low, $y) } } }
-    Write-Output "Screen $($b.Width)x$($b.Height), taskbar starts at y=$($w.Bottom), bird from x=$left to x=$right, lowest at y=$low"
-    if ($right -lt 0) { Write-Error 'The bird is not on the screen'; exit 1 }
-    if ($low -ge $w.Bottom -or $low -lt $w.Bottom - 12) { Write-Error 'The bird is not standing on the taskbar'; exit 1 }`], { stdio: 'inherit' });
+    Write-Output "Screen $($b.Width)x$($b.Height), taskbar starts at y=$($w.Bottom), penguin from x=$left to x=$right, lowest at y=$low"
+    if ($right -lt 0) { Write-Error 'The penguin is not on the screen'; exit 1 }
+    if ($low -ge $w.Bottom -or $low -lt $w.Bottom - 12) { Write-Error 'The penguin is not standing on the taskbar'; exit 1 }`], { stdio: 'inherit' });
 }
 
 try {
@@ -75,7 +75,7 @@ try {
     return result?.result?.value;
   };
   const picture = async (name) => {
-    await sleep(900); // let the bird settle
+    await sleep(900); // let the penguin settle
     const { result } = await call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(out, `${name}-window.png`), Buffer.from(result.data, 'base64'));
     desktop(name);
@@ -108,7 +108,7 @@ try {
   await click('English');
   if ((await run(`document.getElementById('post').value`)) === text) throw new Error('Switching to English did not change the draft');
 
-  // Undo something that was built, and the bird asks about that instead.
+  // Undo something that was built, and the penguin asks about that instead.
   await click('Hinglish');
   await run(`document.querySelector('.close').click()`);
   await sleep(700);

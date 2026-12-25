@@ -69,7 +69,7 @@ export class Camera {
     return picture;
   }
 
-  /** Keeps the bird out of its own screenshot. Only for a moment, or screen recordings would miss it too. */
+  /** Keeps the penguin out of its own screenshot. Only for a moment, or screen recordings would miss it too. */
   private async unseen<T>(work: () => Promise<T>): Promise<T> {
     if (!this.win.isVisible()) return work();
     this.win.setContentProtection(true);

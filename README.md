@@ -2,9 +2,9 @@
 
 **AI can write your post. It can't remember your 2 AM mistake. Chirp does.**
 
-Chirp is a small bird that naps in your project folder, on the Mac Dock or the Windows taskbar. When something happens that only you can explain, it wakes up and asks one question: *"2 ghante, ek file. Kya toot gaya tha?"* You answer out loud, in Hindi, English or both, and go back to work. Your answer goes into a build diary.
+Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When something happens that only you can explain, it wakes up and asks one question: *"2 ghante, ek file. Kya toot gaya tha?"* You answer out loud, in Hindi, English or both, and go back to work. Your answer goes into a build diary.
 
-When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself. Put it off, and the bird gets pushier.
+When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself. Put it off, and the penguin gets pushier.
 
 Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
@@ -27,7 +27,7 @@ npm start
 
 Chirp asks for your project folder and your Sarvam key. After that, just work. Chirp speaks up when there is something to ask about.
 
-- **Click the bird**, or press **Ctrl+Shift+Y** (Cmd+Shift+Y on a Mac), to tell it something yourself.
+- **Click the penguin**, or press **Ctrl+Shift+Y** (Cmd+Shift+Y on a Mac), to tell it something yourself.
 - Right-click the tray icon to open the diary, write a post now, change the folder, key or language (Hinglish or English), turn screenshots off, pause, or quit. Windows may keep the icon behind the `^` arrow.
 - `npm run demo` tries the app without a key. Drafts are marked `[sample]`.
 - `npm start -- --no-cooldown` drops the waiting times. Normally Chirp leaves 30 minutes between questions and two hours before it suggests a post.
@@ -39,13 +39,13 @@ Chirp asks for your project folder and your Sarvam key. After that, just work. C
 | You commit a file after 45 minutes or more of active work on it | "2 ghante, ek file. Kya toot gaya tha?" |
 | A commit puts a file back to an earlier state, or deletes something you built recently | ""Poll every minute" hata diya. Kya kaam nahi aaya?" |
 | The numbers in a results file changed, such as `metrics.json` or `eval/scores.csv` | "Accuracy 0.71 se 0.84. Kya badla?" |
-| You click the bird | "Kya hua? Bolo, diary mein likh doon." |
+| You click the penguin | "Kya hua? Bolo, diary mein likh doon." |
 
-It asks once and lets it go if you click **Not now**. It can't see a decision in your head, which is what clicking the bird is for. Time counts only while you keep saving the file; a break of more than 15 minutes is left out.
+It asks once and lets it go if you click **Not now**. It can't see a decision in your head, which is what clicking the penguin is for. Time counts only while you keep saving the file; a break of more than 15 minutes is left out.
 
 ## See it on a Mac
 
-`npm run preview` shows the character with made-up content. It needs no key, folder or commits: give the bird a folder (or click **Use a sample**), and it settles in on the Dock, naps, and wakes up with three questions, one after the other. Type an answer and you will find it in the sample post. After that it wants a post, and comes back angrier each time you click **Not now**. Click the sleeping bird to tell it something, or drag it along the Dock. It speaks with the Mac's own Hindi voice, not Sarvam's. To start over or quit, use the menu bar icon.
+`npm run preview` shows the character with made-up content. It needs no key, folder or commits: give the penguin a folder (or click **Use a sample**), and it settles in on the Dock, naps, and wakes up with three questions, one after the other. Type an answer and you will find it in the sample post. After that it wants a post, and comes back angrier each time you click **Not now**. Click the sleeping penguin to tell it something, or drag it along the Dock. It speaks with the Mac's own Hindi voice, not Sarvam's. To start over or quit, use the menu bar icon.
 
 `npm run package:mac-preview` turns the preview into an app you can double-click, for Macs with Apple silicon.
 
@@ -55,28 +55,28 @@ The full app runs on a Mac too, with `npm start` or `npm run demo`.
 
 You can do the first part without a key.
 
-1. Run `npm run demo`. A bird rises above the taskbar. Drop the `chirp` folder you just cloned on it, or click **Choose folder**. That folder becomes its nest, and it naps there until you commit.
+1. Run `npm run demo`. A penguin rises above the taskbar. Drop the `chirp` folder you just cloned on it, or click **Choose folder**. That folder becomes its nest, and it naps there until you commit.
 2. Open a second terminal in that folder and make an empty commit. It stays on your computer as long as you don't push.
    ```
    git commit --allow-empty -m "Add a dark mode"
    ```
-   The bird pops up within about five seconds: *"Add a dark mode" ho gaya! Post kar dein?*
-3. Click **Not now** and commit again, three more times. The bird gets grumpier each time and starts counting your commits.
-4. Now undo something. Put 12 lines in a file and commit, change them all and commit, then put the first version back and commit. The bird asks what didn't work. Click **Type**, answer, and **Save**.
+   The penguin pops up within about five seconds: *"Add a dark mode" ho gaya! Post kar dein?*
+3. Click **Not now** and commit again, three more times. The penguin gets grumpier each time and starts counting your commits.
+4. Now undo something. Put 12 lines in a file and commit, change them all and commit, then put the first version back and commit. The penguin asks what didn't work. Click **Type**, answer, and **Save**.
 5. Click **Write a post**. Your answer is in the draft. Switch between Hinglish and English, check the screenshot, then click **Open X**. The post is filled in and Ctrl+V adds the picture. Close the tab without posting.
 
 Now the real thing. Right-click the tray icon and quit, then run `npm start -- --no-cooldown` and paste your Sarvam key.
 
 6. Repeat step 4, but click **Speak** and answer in Hinglish. Saaras writes down what you said. Fix a word if it misheard, then save.
 7. Click **Write a post** and check that it still sounds like you.
-8. Commit something that sounds worth sharing. This time Prism decides whether the bird comes up, Sarvam 105B writes the line and both drafts, and you hear Bulbul say it. The badge that says "sample" is gone.
-9. Commit something dull, such as `Fix typo`. The bird should stay quiet.
+8. Commit something that sounds worth sharing. This time Prism decides whether the penguin comes up, Sarvam 105B writes the line and both drafts, and you hear Bulbul say it. The badge that says "sample" is gone.
+9. Commit something dull, such as `Fix typo`. The penguin should stay quiet.
 
 To undo the practice commits, run `git reset --soft origin/main`.
 
 | If this happens | Do this |
 |---|---|
-| The bird doesn't come up | Choose **Nudge me now** in the tray menu. In live mode, Prism may have decided the commit wasn't worth a post. |
+| The penguin doesn't come up | Choose **Nudge me now** in the tray menu. In live mode, Prism may have decided the commit wasn't worth a post. |
 | It can't hear you | Allow the microphone for desktop apps in your system's privacy settings, or type the answer. |
 | No tray icon | Look behind the `^` arrow next to the clock. |
 | "I can't find Git" | Install Git, open a new terminal, and start Chirp again. |
@@ -106,7 +106,7 @@ Chirp reacts to work instead of a timer. If a commit has nothing to ask about, P
 
 **Your work.** For a question, Sarvam gets the project and file name, the time or the numbers in it, and the commit message. To judge and write a post it gets your commit messages, changed file names, a short diff excerpt and the start of the README. Chirp never sends whole files. It skips `.env`, key files and anything Git ignores, and replaces text that looks like a password or token. That filter works on patterns, so an unusual secret written into ordinary code could get through. Each draft has a "What was sent" line.
 
-**Your screen.** When the bird suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the tray menu.
+**Your screen.** When the penguin suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the tray menu.
 
 **Your key** is encrypted with your system's own storage. You can put it in a `.env` file instead; copy `.env.example` to start.
 
@@ -128,6 +128,6 @@ Chirp has no server and never posts for you.
 | `src/watch` | Reads Git, notices commits, long stretches, undone work and new results, decides when to ask |
 | `src/core` | Sarvam calls, prompts, secret filtering |
 | `src/main` | Electron app: tray, window, settings, diary, opening the compose page |
-| `src/renderer` | The bird and its bubble |
+| `src/renderer` | The penguin and its bubble |
 
 `npm test` runs the tests. `npm run smoke` starts the real app in sample mode, commits to a throwaway repo, answers a question and follows it to the draft; GitHub runs it on Windows after every push. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.

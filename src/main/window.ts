@@ -9,17 +9,17 @@ const WIDTH = 440;
 const HEIGHT = 720;
 /** While waiting for a folder the window takes every click, so it is no taller than it needs to be. */
 const DROP_HEIGHT = 560;
-/** Where the bird's middle is inside the window. */
+/** Where the penguin's middle is inside the window. */
 const BIRD_X = 341;
 /** How far the nest reaches down behind the Dock, so that it stands on it whatever the Dock's exact edge is. */
 const SINK = 22;
-/** Long enough for the bird to duck back down before the window goes away. */
+/** Long enough for the penguin to duck back down before the window goes away. */
 const EXIT_MS = 420;
 /** Views with something to type in, or that the user has already clicked into. */
 const FOCUSABLE = new Set<UiState['view']>(['setup', 'drafting', 'draft', 'diary']);
 const wantsKeyboard = (s: UiState) => FOCUSABLE.has(s.view) || (s.view === 'ask' && (s.logged || s.phase !== 'question'));
 
-/** The transparent strip that the bird, its nest and the bubble live in. */
+/** The transparent strip that the penguin, its nest and the bubble live in. */
 export class PerchWindow {
   readonly win: BrowserWindow;
   /** macOS only: a frosted window that follows the bubble, because only a whole window can be frosted. */
@@ -29,7 +29,7 @@ export class PerchWindow {
   private nestView: NestView = { name: null, nap: false, sink: 0, glass: 0 };
   private dragFrom: number | null = null;
 
-  /** `spot` is where the bird stands, from 0 (left) to 1 (right); null until the user has moved it. */
+  /** `spot` is where the penguin stands, from 0 (left) to 1 (right); null until the user has moved it. */
   constructor(private spot: number | null, private readonly dock: number, private readonly onMoved: (spot: number) => void) {
     this.win = new BrowserWindow({
       ...this.bounds(),
@@ -81,13 +81,13 @@ export class PerchWindow {
     void win.loadURL(pathToFileURL(join(__dirname, 'renderer', 'index.html')).href);
   }
 
-  /** Clicks outside the bubble and bird go to whatever is underneath. */
+  /** Clicks outside the bubble and penguin go to whatever is underneath. */
   setInteractive(on: boolean) {
     if (on) this.win.setIgnoreMouseEvents(false);
     else this.win.setIgnoreMouseEvents(true, { forward: true });
   }
 
-  /** The folder the bird lives in, and whether it stays there between nudges. */
+  /** The folder the penguin lives in, and whether it stays there between nudges. */
   nest(name: string | null, nap: boolean) {
     this.nestView = { ...this.nestView, name, nap };
     if (this.resting && !this.win.isVisible()) this.appear();
@@ -140,7 +140,7 @@ export class PerchWindow {
     if (!glass.isVisible()) glass.showInactive();
   }
 
-  /** The user drags the bird along the edge. `dx` counts from where the drag began; null ends it. */
+  /** The user drags the penguin along the edge. `dx` counts from where the drag began; null ends it. */
   drag(dx: number | null) {
     const { x } = this.win.getBounds();
     if (dx === null) {
@@ -169,7 +169,7 @@ export class PerchWindow {
   }
 
   private raise() {
-    // Below the Dock on a Mac, so the bird sits behind its edge; above the taskbar on Windows.
+    // Below the Dock on a Mac, so the penguin sits behind its edge; above the taskbar on Windows.
     this.win.setAlwaysOnTop(true, mac ? 'floating' : 'screen-saver', mac ? 1 : 0);
     this.glass?.setAlwaysOnTop(true, 'floating', 0);
   }
