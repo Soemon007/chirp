@@ -60,8 +60,11 @@ jobs:
           for(const type of ['dragEnter','dragOver','drop'])await cdp('Input.dispatchDragEvent',{type,x:340,y:400,data:d});
           await sleep(2500);shot('a_moved');const sh=c=>{try{return execSync(c,{timeout:9000}).toString()}catch(e){return 'ERR '+e.message}};
           console.log('files',JSON.stringify(sh('ls -A '+f)),'git',JSON.stringify(sh(`git -C ${f} status --porcelain`)));
-          await sleep(4500);shot('b_nap');
-          console.log(sh(`osascript -e 'tell application id "dev.chirp.preview" to quit'`));await sleep(2500);
-          console.log('after quit',JSON.stringify(sh('ls -A '+f)),JSON.stringify(sh(`tail -3 ${f}/.git/info/exclude; pgrep -f 'MacOS/Chirp Preview' | wc -l; xattr ${f}`)));shot('c_after');process.exit();
+          const until=async v=>{for(let k=0;k<90;k++){if(await ev(`document.getElementById('bubble').dataset.view==='${v}'&&!document.getElementById('bubble').classList.contains('leaving')`))return console.log('view',v);await sleep(150)}console.log('TIMEOUT',v)};
+          await until('ask');await sleep(1300);shot('b_ask');await click('Type');await sleep(500);
+          await ev(`(()=>{const a=document.getElementById('answer');a.value='Timezone ne do ghante kha liye.';a.oninput()})()`);await sleep(300);await click('Save');await until('saved');await sleep(900);shot('c_saved');await click('Open diary');await until('diary');await sleep(900);shot('d_diary');
+          await click('Write a post');await until('draft');await sleep(900);console.log(await ev(`document.getElementById('post').value`));shot('e_draft');
+          await ev(`chirp.send({type:'close'})`);await until('ask');await sleep(800);await click('Speak');await sleep(3500);shot('f_mic');console.log('alive',sh(`pgrep -f 'MacOS/Chirp Preview' | wc -l`),await ev(`document.getElementById('bubble').innerText`));
+          sh('pkill -f "MacOS/Chirp Preview"');process.exit();
           X
           node t.mjs; true; true
