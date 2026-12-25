@@ -7,7 +7,8 @@ export type UiState =
   | { view: 'nudge'; line: string; speech: Speech | null; mock: boolean }
   | { view: 'drafting'; platform: Platform; mock: boolean }
   | { view: 'draft'; platform: Platform; drafts: Drafts; commits: CommitInfo[]; sentSummary: string; mock: boolean }
-  | { view: 'opened'; platform: Platform }
+  /** pasteNeeded: the text was too long for the link, so the share box is empty and the user has to paste. */
+  | { view: 'opened'; platform: Platform; pasteNeeded?: boolean }
   | { view: 'error'; message: string; canRetry: boolean };
 
 export type UiAction =

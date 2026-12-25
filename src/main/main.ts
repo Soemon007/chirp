@@ -1,0 +1,185 @@
+import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, safeStorage, shell } from 'electron';
+import { join } from 'node:path';
+import { MockBrain, SarvamBrain } from '../core/brain';
+import { loadApiKey } from '../core/config';
+import { redactContext } from '../core/redact';
+import { SarvamClient, SarvamError } from '../core/sarvam';
+import type { Brain } from '../shared/types';
+import { gitAvailable, isRepo } from '../watch/git';
+import { Nudger } from '../watch/nudger';
+import { parseAction } from './actions';
+import { isAllowedUrl } from './compose';
+import { Controller } from './controller';
+import { Settings, type KeyVault } from './settings';
+import { ChirpTray } from './tray';
+import { PerchWindow } from './window';
+
+const mock = process.argv.includes('--mock');
+/** Filming aid: every commit can nudge, instead of one nudge per couple of hours. */
+const noCooldown = mock || process.argv.includes('--no-cooldown');
+
+function friendly(e: unknown): string {
+  return e instanceof SarvamError ? e.friendly : 'Something went wrong on my side. Try again in a moment.';
+}
+
+function vault(): KeyVault | null {
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  // On Linux without a keyring, "encryption" uses a fixed password.
+  if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') return null;
+  return {
+    encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+    decrypt: (cipher) => safeStorage.decryptString(Buffer.from(cipher, 'base64')),
+  };
+}
+
+function start() {
+  const settings = new Settings(join(app.getPath('userData'), 'settings.json'), vault());
+  const envKey = mock ? null : loadApiKey([app.getAppPath(), process.cwd()]);
+  const apiKey = () => settings.key ?? envKey;
+
+  let cached: { key: string | null; brain: Brain } | null = null;
+  const brain = (): Brain => {
+    const key = mock ? null : apiKey();
+    if (!cached || cached.key !== key) {
+      if (!mock && !key) throw new Error('No Sarvam key yet');
+      cached = { key, brain: key ? new SarvamBrain(new SarvamClient(key), { suffix: settings.suffix }) : new MockBrain({ suffix: settings.suffix }) };
+    }
+    return cached.brain;
+  };
+
+  const setup = () => ({ hasKey: mock || !!apiKey(), folder: settings.folder });
+  const isSetUp = () => { const s = setup(); return s.hasKey && !!s.folder; };
+
+  const perch = new PerchWindow();
+  let nudger: Nudger | null = null;
+  let lastProblem: Error | null = null;
+  let nudged = false;
+
+  const controller = new Controller({
+    push: (s) => perch.push(s),
+    brain,
+    redact: redactContext,
+    friendly,
+    isKeyProblem: (e) => e instanceof SarvamError && (e.status === 401 || e.status === 403),
+    setup,
+    copy: (text) => clipboard.writeText(text),
+    openExternal: async (url) => {
+      if (!isAllowedUrl(url)) throw new Error('Refused to open an unexpected address');
+      await shell.openExternal(url);
+    },
+    forceNudge: async () => {
+      if (!nudger) return;
+      lastProblem = null;
+      nudged = false;
+      await nudger.forceNudge();
+      if (!nudged && lastProblem) throw lastProblem;
+    },
+  });
+
+  const tray = new ChirpTray({
+    summon: () => summon(),
+    pickFolder: () => void pickFolder(),
+    editKey: () => controller.showSetup(),
+    togglePause: () => { settings.paused = !settings.paused; watch(); },
+  });
+  const updateTray = () =>
+    tray.update({ folder: settings.folder, paused: settings.paused, problem: lastProblem && friendly(lastProblem) });
+
+  /** (Re)starts the watcher from the current settings. */
+  function watch() {
+    nudger?.stop();
+    nudger?.removeAllListeners();
+    nudger = null;
+    lastProblem = null;
+    const folder = settings.folder;
+    if (folder && isSetUp()) {
+      nudger = new Nudger({ repoPath: folder, brain, store: settings.storeFor(folder), ...(noCooldown ? { cooldownMs: 0 } : {}) });
+      nudger.on('nudge', (n) => {
+        nudged = true;
+        lastProblem = null;
+        controller.onNudge(n);
+        updateTray();
+      });
+      nudger.on('problem', (e) => {
+        lastProblem = e;
+        console.error('Chirp:', e instanceof SarvamError ? e.friendly : e.message);
+        updateTray();
+      });
+      // Paused still answers "Nudge me now"; it only stops watching.
+      if (!settings.paused) void nudger.start();
+    }
+    updateTray();
+  }
+
+  /** The user called: bring up a nudge, or hand the keyboard to the bubble that is already there. */
+  function summon() {
+    if (controller.state.view !== 'hidden') perch.focus();
+    else if (!isSetUp()) controller.showSetup();
+    else void controller.force();
+  }
+
+  let picking = false;
+  async function pickFolder() {
+    if (picking) return;
+    picking = true;
+    try {
+      const options: Electron.OpenDialogOptions = {
+        title: 'Choose your project folder', buttonLabel: 'Watch this folder', properties: ['openDirectory'],
+        ...(settings.folder ? { defaultPath: settings.folder } : {}),
+      };
+      const inSetup = controller.state.view === 'setup';
+      const { filePaths } = await (inSetup ? dialog.showOpenDialog(perch.win, options) : dialog.showOpenDialog(options));
+      const folder = filePaths[0];
+      if (!folder) return;
+      if (!(await gitAvailable())) return controller.showSetup("I can't find Git on this computer. Install it from git-scm.com, then choose the folder again.");
+      if (!(await isRepo(folder))) return controller.showSetup("That folder isn't a Git repository. Choose the one your project's commits are in.");
+      settings.folder = folder;
+      watch();
+      controller.showSetup();
+    } finally {
+      picking = false;
+    }
+  }
+
+  const fromUs = (e: Electron.IpcMainEvent) => e.senderFrame !== null && e.senderFrame === perch.win.webContents.mainFrame;
+  ipcMain.on('chirp:ready', (e) => { if (fromUs(e)) perch.sync(); });
+  ipcMain.on('chirp:interactive', (e, on: unknown) => { if (fromUs(e)) perch.setInteractive(on === true); });
+  ipcMain.on('chirp:action', (e, raw: unknown) => {
+    const action = fromUs(e) ? parseAction(raw) : null;
+    if (!action) return;
+    if (action.type === 'pick-folder') void pickFolder();
+    else if (action.type === 'save-key') {
+      if (!action.key || /\s/.test(action.key)) return controller.showSetup("That doesn't look like a key. Copy it again from the Sarvam dashboard.");
+      settings.key = action.key;
+      watch();
+      controller.showSetup();
+    } else controller.handle(action);
+  });
+
+  if (!globalShortcut.register('CommandOrControl+Shift+Y', summon)) {
+    console.warn('Chirp: Ctrl+Shift+Y is taken by another app; use the tray icon instead.');
+  }
+  app.on('second-instance', summon);
+
+  let quitting = false;
+  app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); nudger?.stop(); });
+  perch.win.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault(); // Alt+F4 puts the bird away; Quit is in the tray menu.
+    controller.hide();
+  });
+
+  watch();
+  if (!isSetUp()) controller.showSetup();
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.setAppUserModelId('dev.chirp.app');
+  if (process.platform === 'darwin') app.dock?.hide();
+  else Menu.setApplicationMenu(null);
+  app.on('window-all-closed', () => { /* Lives in the tray until Quit. */ });
+  void app.whenReady().then(start);
+}
