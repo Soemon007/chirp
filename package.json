@@ -2,7 +2,7 @@
   "name": "chirp",
   "productName": "Chirp",
   "version": "0.2.0",
-  "description": "A small character in the Windows taskbar that notices when you ship something and gets you to post about it.",
+  "description": "A penguin on the taskbar or Dock that asks what just happened while you build, and turns your answers into posts.",
   "private": true,
   "main": "dist/main.js",
   "scripts": {

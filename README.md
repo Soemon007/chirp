@@ -16,9 +16,15 @@ Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
 The screenshots show sample mode, which runs without a model.
 
-## Run it
+## Get it on Windows
 
-You need a Mac, or Windows 10 or 11, [Node.js 22 or newer](https://nodejs.org), [Git](https://git-scm.com) and a key from the [Sarvam dashboard](https://dashboard.sarvam.ai).
+Download `Chirp-Setup.exe` from [Releases](https://github.com/Soemon007/chirp/releases) and double-click it. It needs no administrator rights. Windows may say that it doesn't know the publisher, because the installer isn't signed: choose **More info**, then **Run anyway**. You also need [Git](https://git-scm.com).
+
+The first time, Chirp offers a one-minute tour of everything it does. After that, drag your project folder onto the penguin. Then paste a key from the [Sarvam dashboard](https://dashboard.sarvam.ai), or choose **Try without one** to look around with sample text.
+
+## Run it from the code
+
+This works on a Mac and on Windows 10 or 11. You need [Node.js 22 or newer](https://nodejs.org) and [Git](https://git-scm.com).
 
 ```
 git clone https://github.com/Soemon007/chirp.git
@@ -27,13 +33,27 @@ npm install
 npm start
 ```
 
-Chirp asks for your project folder and your Sarvam key. After that, just work. Chirp speaks up when there is something to ask about.
-
 - **Click the penguin**, or press **Ctrl+Shift+Y** (Cmd+Shift+Y on a Mac), to tell it something yourself.
+- **Drop another folder on the penguin** at any time to move it there.
 - **Turn on the instant replay** in the setup bubble or the tray menu. Then press **Ctrl+Alt+R** (Cmd+Option+R on a Mac) when something happens, to save the last 30 seconds of your screen.
-- Right-click the tray icon to open the diary, write a post now, change the folder, key or language (Hinglish or English), turn screenshots off, pause, or quit. Windows may keep the icon behind the `^` arrow.
+- Right-click the tray icon to open the diary, write a post now, pause, take the tour again, or open the settings. Windows may keep the icon behind the `^` arrow.
 - `npm run demo` tries the app without a key. Drafts are marked `[sample]`.
 - `npm start -- --no-cooldown` drops the waiting times. Normally Chirp leaves 30 minutes between questions and two hours before it suggests a post.
+
+## Settings
+
+| Section | What you can change |
+|---|---|
+| Look | Size of the penguin, its size while it sleeps, whether it naps in view or hides |
+| Accessibility | Text size, stronger contrast, less movement |
+| Voice | Hinglish or English, voice on or off, volume |
+| Nudges | How often it speaks up, and whether it gets pushier |
+| Clips | Instant replay, clip length, whether it saves clips by itself |
+| Shortcuts | Both key combinations |
+| Posts | What goes at the end of every post, screenshots |
+| Project | Folder, Sarvam key, start with the computer, the tour, reset |
+
+The settings window works with the keyboard and with screen readers. Chirp follows the system's reduced motion setting on its own.
 
 ## When it asks
 
@@ -59,7 +79,7 @@ On a Mac, allow Chirp under System Settings, Privacy & Security, Screen & System
 
 ## See it on a Mac
 
-`npm run preview` shows the character with made-up content. It needs no key, folder or commits: give the penguin a folder (or click **Use a sample**), and it settles in on the Dock, naps, and wakes up with three questions, one after the other. Type an answer and you will find it in the sample post. After that it wants a post, and comes back angrier each time you click **Not now**. Click the sleeping penguin to tell it something, or drag it along the Dock. It speaks with the Mac's own Hindi voice, not Sarvam's. To start over or quit, use the menu bar icon.
+`npm run preview` shows the character with made-up content. It needs no key, folder or commits: skip or take the tour, give the penguin a folder (or click **Use a sample**), and it settles in on the Dock, naps, and wakes up with three questions, one after the other. Type an answer and you will find it in the sample post. After that it wants a post, and comes back angrier each time you click **Not now**. Click the sleeping penguin to tell it something, or drag it along the Dock. It speaks with the Mac's own Hindi voice, not Sarvam's. To start over or quit, use the menu bar icon.
 
 `npm run package:mac-preview` turns the preview into an app you can double-click, for Macs with Apple silicon.
 
@@ -69,7 +89,7 @@ The full app runs on a Mac too, with `npm start` or `npm run demo`.
 
 You can do the first part without a key.
 
-1. Run `npm run demo`. A penguin rises above the taskbar. Drop the `chirp` folder you just cloned on it, or click **Choose folder**. That folder becomes its nest, and it naps there until you commit.
+1. Start Chirp from the installer and choose **Try without one** when it asks for a key, or run `npm run demo`. A penguin rises above the taskbar and offers a tour. Then drop the `chirp` folder you cloned on it, or click **Browse instead**. That folder becomes its nest, and it naps there until you commit.
 2. Open a second terminal in that folder and make an empty commit. It stays on your computer as long as you don't push.
    ```
    git commit --allow-empty -m "Add a dark mode"
@@ -79,7 +99,7 @@ You can do the first part without a key.
 4. Now undo something. Put 12 lines in a file and commit, change them all and commit, then put the first version back and commit. The penguin asks what didn't work. Click **Type**, answer, and **Save**.
 5. Click **Write a post**. Your answer is in the draft. Switch between Hinglish and English, check the screenshot, then click **Open X**. The post is filled in and Ctrl+V adds the picture. Close the tab without posting.
 
-Now the real thing. Right-click the tray icon and quit, then run `npm start -- --no-cooldown` and paste your Sarvam key.
+Now the real thing. Open **Settings**, **Project** and paste your Sarvam key. If you run it from the code, quit and use `npm start -- --no-cooldown`, so that you don't have to wait between questions.
 
 6. Repeat step 4, but click **Speak** and answer in Hinglish. Saaras writes down what you said. Fix a word if it misheard, then save.
 7. Click **Write a post** and check that it still sounds like you.
@@ -120,7 +140,7 @@ Chirp reacts to work instead of a timer. If a commit has nothing to ask about, P
 
 **Your work.** For a question, Sarvam gets the project and file name, the time or the numbers in it, and the commit message. To judge and write a post it gets your commit messages, changed file names, a short diff excerpt and the start of the README. Chirp never sends whole files. It skips `.env`, key files and anything Git ignores, and replaces text that looks like a password or token. That filter works on patterns, so an unusual secret written into ordinary code could get through. Each draft has a "What was sent" line.
 
-**Your screen.** When the penguin suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the tray menu.
+**Your screen.** When the penguin suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the settings.
 
 **Your clips.** The instant replay is off until you turn it on. Clips stay on your computer: they are never sent to Sarvam and nothing is uploaded. They show whatever was on your screen, which can include keys and private messages, so watch a clip or short to the end before you post it. Deleting a diary entry moves its clip to the bin.
 
@@ -145,7 +165,8 @@ Chirp has no server and never posts for you.
 | `src/watch` | Reads Git, notices commits, long stretches, undone work and new results, decides when to ask |
 | `src/core` | Sarvam calls, prompts, secret filtering |
 | `src/main` | Electron app: tray, window, settings, diary, opening the compose page |
-| `src/renderer` | The penguin and its bubble |
+| `src/renderer` | The penguin, its bubble and the tour |
+| `src/settings` | The settings window |
 | `src/studio` | A hidden window that keeps the last 30 seconds of the screen and cuts the short, with [Mediabunny](https://mediabunny.dev) |
 
-`npm test` runs the tests. `npm run smoke` starts the real app in sample mode, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it on Windows after every push. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
+`npm test` runs the tests. `npm run smoke` starts the real app in sample mode, takes the tour, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it on Windows after every push, once from the code and once with the installed app. `npm run package:win` and `scripts/installer.nsi` build the installer. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
