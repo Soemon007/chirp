@@ -1,0 +1,15 @@
+import { build } from 'esbuild';
+import { cp, mkdir, rm } from 'node:fs/promises';
+
+await rm('dist', { recursive: true, force: true });
+await mkdir('dist/renderer', { recursive: true });
+
+const node = { bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'], sourcemap: true };
+await Promise.all([
+  build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.js' }),
+  build({ ...node, entryPoints: ['src/main/preload.ts'], outfile: 'dist/preload.js' }),
+  build({ ...node, entryPoints: ['src/cli.ts'], outfile: 'dist/cli.js' }),
+  build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', sourcemap: true,
+    entryPoints: ['src/renderer/ui.ts'], outfile: 'dist/renderer/ui.js' }),
+]);
+await cp('src/renderer', 'dist/renderer', { recursive: true, filter: (p) => !p.endsWith('.ts') });
