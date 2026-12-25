@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Language } from '../shared/types';
+import type { BadgeRecord } from './badge';
 import { EMPTY_STORE, type NudgeStore } from '../watch/nudger';
 
 export const DEFAULT_SUFFIX = '@SarvamAI @SarvamForDevs #SarvamYearEndHackathon';
@@ -19,6 +20,7 @@ interface Data {
   screenshots: boolean;
   nap: boolean;
   spot: number | null;
+  badge: BadgeRecord | null;
   encryptedKey: string | null;
   stores: Record<string, NudgeStore>;
 }
@@ -44,6 +46,9 @@ function parse(raw: unknown): Data {
     screenshots: o.screenshots !== false,
     nap: o.nap !== false,
     spot: typeof o.spot === 'number' && o.spot >= 0 && o.spot <= 1 ? o.spot : null,
+    badge: isObj(o.badge) && typeof o.badge.folder === 'string'
+      ? { folder: o.badge.folder, exclude: typeof o.badge.exclude === 'string' ? o.badge.exclude : null, backup: typeof o.badge.backup === 'string' ? o.badge.backup : null }
+      : null,
     encryptedKey: typeof o.encryptedKey === 'string' ? o.encryptedKey : null,
     stores,
   };
@@ -83,6 +88,10 @@ export class Settings {
   /** Where the user dragged the bird to, from 0 (left) to 1 (right). */
   get spot() { return this.data.spot; }
   set spot(v: number | null) { this.data.spot = v; this.save(); }
+
+  /** The folder that wears Chirp's icon right now. */
+  get badge() { return this.data.badge; }
+  set badge(v: BadgeRecord | null) { this.data.badge = v; this.save(); }
 
   get suffix() { return this.data.suffix; }
 

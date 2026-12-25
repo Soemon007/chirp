@@ -1,5 +1,5 @@
 import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, safeStorage, shell } from 'electron';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { MockBrain, SarvamBrain } from '../core/brain';
@@ -10,6 +10,7 @@ import type { Brain } from '../shared/types';
 import { gitAvailable, isRepo } from '../watch/git';
 import { Nudger } from '../watch/nudger';
 import { parseAction, parseDrag, parseRect } from './actions';
+import { Badge } from './badge';
 import { isAllowedUrl } from './compose';
 import { Controller } from './controller';
 import { readDockWidth } from './dock';
@@ -65,7 +66,16 @@ async function start() {
   const show = preview ? new Preview(() => settings.language, (n) => controller.onNudge(n, camera.file(join(__dirname, 'renderer', 'assets', 'sample.png'))), () => controller.hide()) : null;
 
   const perch = new PerchWindow(settings.spot, await readDockWidth(), (spot) => { settings.spot = spot; });
-  const settle = () => { const f = folder(); perch.nest(f && (basename(f) || f), settings.nap); };
+  const data = app.getPath('userData');
+  mkdirSync(data, { recursive: true });
+  const folderPicture = join(data, 'folder.png');
+  writeFileSync(folderPicture, readFileSync(join(__dirname, 'renderer', 'assets', 'folder.png')));
+  const badge = new Badge({ get: () => settings.badge, set: (r) => { settings.badge = r; } }, folderPicture, join(data, 'icons'));
+  const settle = () => {
+    const f = folder();
+    perch.nest(f && (basename(f) || f), settings.nap);
+    void badge.on(settings.paused ? null : f);
+  };
   const camera = new Camera(perch.win);
   let nudger: Nudger | null = null;
   let lastProblem: Error | null = null;
@@ -101,7 +111,7 @@ async function start() {
     summon: () => summon(),
     pickFolder: () => void pickFolder(),
     editKey: () => controller.showSetup(),
-    togglePause: () => { settings.paused = !settings.paused; watch(); },
+    togglePause: () => { settings.paused = !settings.paused; settle(); watch(); },
     setLanguage: (language) => { settings.language = language; updateTray(); },
     toggleNap: () => { settings.nap = !settings.nap; settle(); updateTray(); },
     startOver: () => { show?.stop(); pretendFolder = null; settle(); controller.showSetup(); },
@@ -207,7 +217,7 @@ async function start() {
 
   let quitting = false;
   app.on('before-quit', () => { quitting = true; });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); nudger?.stop(); show?.stop(); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); nudger?.stop(); show?.stop(); badge.off(); });
   perch.win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault(); // Alt+F4 puts the bird away; Quit is in the tray menu.
@@ -216,6 +226,7 @@ async function start() {
 
   if (show) {
     updateTray();
+    settle(); // takes the icon off a folder that a crash left behind
     controller.showSetup();
     return;
   }

@@ -192,7 +192,7 @@ function setup(s: View<'setup'>): Child[] {
         h('p', { class: 'body' }, 'Drop your project folder on me, or pick one.'),
         h('div', { class: 'row foot' }, button('Choose folder', 'primary', () => chirp.send({ type: 'pick-folder' })),
           button('Use a sample', 'secondary', () => chirp.send({ type: 'sample-folder' }))),
-        h('p', { class: 'hint note' }, "This is a preview. I only borrow the folder's name and never open it."),
+        h('p', { class: 'hint note' }, isMac ? "This is a preview. I put my icon on the folder until you quit, and never read your files." : "This is a preview. I only borrow the folder's name and never open it."),
       ];
   }
   const done = s.hasKey && !!s.folder && !s.error;
@@ -218,7 +218,7 @@ function setup(s: View<'setup'>): Child[] {
       s.folder
         ? h('div', { class: 'row value' }, h('span', { class: 'path', title: s.folder }, h('bdi', {}, s.folder)), h('span', { class: 'gap' }), button('Change', 'secondary', pick))
         : button('Choose folder', 'primary wide', pick),
-      !s.folder && h('span', { class: 'hint' }, 'Or drop it on me. It needs your Git repository in it, and I only look inside this folder.')),
+      !s.folder && h('span', { class: 'hint' }, 'Or drop it on me. It needs your Git repository in it, and I only look inside this folder.' + (isMac ? ' It wears my icon in Finder while I watch it.' : ''))),
     h('div', { class: 'field' },
       h('label', { class: 'label', htmlFor: 'key' }, 'Sarvam key'),
       saved, field,
@@ -287,6 +287,7 @@ function render(s: UiState) {
   if (s.view === 'nudge') bird.temper(s.level);
   else if (s.view !== 'hidden') bird.temper(0); // Any other answer than "Not now" cheers it up.
   bird.mood(s.view === 'hidden' && nest.nap && nest.name !== null ? 'asleep' : MOOD[s.view]);
+  perch.classList.toggle('small', s.view === 'hidden');
   perch.dataset.nest = nest.name === null ? 'none' : s.view === 'hidden' && !nest.nap ? 'away' : 'here';
   waiting = s.view === 'setup' && !s.folder;
   if (s.view === 'nudge') bubble.dataset.level = String(s.level);

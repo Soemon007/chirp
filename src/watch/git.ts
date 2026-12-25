@@ -89,7 +89,7 @@ const isHash = (s: string): boolean => /^[0-9a-f]{7,64}$/i.test(s);
 export function isNoisePath(path: string): boolean {
   return (
     /(^|\/)(\.git|node_modules|dist|build|out|coverage|vendor|target|__pycache__|\.venv|venv|\.next|\.cache)\//i.test(path) ||
-    /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(path)
+    /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini|Icon\r)\/?$/i.test(path)
   );
 }
 
