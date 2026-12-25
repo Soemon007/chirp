@@ -47,6 +47,8 @@ export interface Tone {
   asked: number;
   /** The user's commits since then, or null when it can't be counted. */
   unposted: number | null;
+  /** Diary answers that no post has used yet. */
+  moments?: number;
 }
 
 export interface Line {
@@ -55,6 +57,35 @@ export interface Line {
   /** Given to the voice. Bulbul needs Hindi words in Devanagari. */
   spoken: string;
 }
+
+/** Something that just happened while building, and that only the person at the keyboard can explain. */
+export type Moment =
+  /** A commit after a long stretch on one file. */
+  | { kind: 'struggle'; file: string; minutes: number; subject: string; commit: string }
+  /** A commit that puts back or throws away what an earlier one did. */
+  | { kind: 'reverted'; file: string; /** What was given up. */ abandoned: string; commit: string }
+  /** New numbers in a results file. */
+  | { kind: 'results'; file: string; metric?: { name: string; before: string; after: string } }
+  /** The user came to tell something. */
+  | { kind: 'logged' };
+
+/** One answer in the build diary, in the user's own words. */
+export interface DiaryEntry {
+  id: string;
+  /** ISO 8601 */
+  at: string;
+  kind: Moment['kind'];
+  /** What set it off, e.g. "alerts.ts, 2 h 10 min". '' when the user came by themselves. */
+  evidence: string;
+  question: string;
+  answer: string;
+  /** Short hash of the commit it belongs to. */
+  commit: string | null;
+  /** When a post made from it was opened. */
+  postedAt: string | null;
+}
+
+export interface Recording { mimeType: string; bytes: Uint8Array }
 
 export interface PostText {
   x: string;
@@ -81,7 +112,12 @@ export interface Brain {
   line(ctx: ActivityContext, tone: Tone): Promise<Line>;
   /** null when speech is unavailable; the nudge must still work silently. */
   speak(line: Line, language: Language): Promise<Speech | null>;
-  draft(ctx: ActivityContext): Promise<Drafts>;
+  /** One question about the moment. Never throws. */
+  ask(moment: Moment, project: string, language: Language): Promise<Line>;
+  /** Turns a spoken answer into text. `names` are project words that are easy to mishear. */
+  transcribe(recording: Recording, names: string[]): Promise<string>;
+  /** Writes from the diary first, with the activity as proof. */
+  draft(ctx: ActivityContext, diary?: DiaryEntry[]): Promise<Drafts>;
 }
 
 export const X_LIMIT = 280;

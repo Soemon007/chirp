@@ -16,7 +16,8 @@ const SINK = 22;
 /** Long enough for the bird to duck back down before the window goes away. */
 const EXIT_MS = 420;
 /** Views with something to type in, or that the user has already clicked into. */
-const FOCUSABLE = new Set<UiState['view']>(['setup', 'drafting', 'draft']);
+const FOCUSABLE = new Set<UiState['view']>(['setup', 'drafting', 'draft', 'diary']);
+const wantsKeyboard = (s: UiState) => FOCUSABLE.has(s.view) || (s.view === 'ask' && (s.logged || s.phase !== 'question'));
 
 /** The transparent strip that the bird, its nest and the bubble live in. */
 export class PerchWindow {
@@ -66,7 +67,11 @@ export class PerchWindow {
     wc.setWindowOpenHandler(() => ({ action: 'deny' }));
     wc.on('will-navigate', (e) => e.preventDefault());
     wc.on('will-attach-webview', (e) => e.preventDefault());
-    wc.session.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+    // Only the microphone, and only for an answer. Never the camera.
+    wc.session.setPermissionRequestHandler((asker, permission, done, details) => {
+      const media = 'mediaTypes' in details ? details.mediaTypes : undefined;
+      done(asker === wc && permission === 'media' && media?.length === 1 && media[0] === 'audio');
+    });
     wc.on('render-process-gone', () => win.reload());
 
     const place = () => { this.place(); this.sync(); };
@@ -102,8 +107,8 @@ export class PerchWindow {
     } else {
       this.place();
       if (!this.win.isVisible()) this.appear();
-      if (FOCUSABLE.has(state.view)) this.focus();
-      else if (state.view === 'nudge') this.setFocusable(false);
+      if (wantsKeyboard(state)) this.focus();
+      else if (state.view === 'nudge' || state.view === 'ask') this.setFocusable(false);
     }
     this.sync();
   }

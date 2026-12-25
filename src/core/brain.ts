@@ -1,10 +1,12 @@
 import {
   pushiness, X_LIMIT,
-  type ActivityContext, type Brain, type Decision, type Drafts, type Language, type Line, type PostText, type Speech, type Tone,
+  type ActivityContext, type Brain, type Decision, type DiaryEntry, type Drafts, type Language, type Line, type Moment, type PostText, type Recording, type Speech, type Tone,
 } from '../shared/types';
 import {
-  activityMessage, contextForModel, DECIDE, DRAFT_SCHEMA, draftSystem, LINE_SCHEMA, lineMessage, lineSystem, SHORTEN_SYSTEM,
+  activityMessage, contextForModel, DECIDE, DRAFT_SCHEMA, draftSystem, LINE_SCHEMA, lineMessage, lineSystem,
+  momentForModel, questionSystem, SHORTEN_SYSTEM,
 } from './prompts';
+import { fallbackQuestion, plainSubject, redactEntry, redactMoment } from './moments';
 import { redactContext } from './redact';
 import { SarvamError, type SarvamClient } from './sarvam';
 import { trimToX, xLength } from './xlength';
@@ -16,11 +18,6 @@ const LINE_MAX = 110;
 export interface BrainOptions {
   /** Appended to both drafts on its own paragraph, e.g. hackathon tags. Counts towards X's limit. */
   suffix?: string;
-}
-
-/** Commit subject without "feat(ui):" and the trailing full stop. */
-function plainSubject(subject: string): string {
-  return subject.replace(/^\w+(\([^)]*\))?!?:\s+/, '').replace(/\.+$/, '').trim();
 }
 
 /** Fits `subject` between the words around it, for the bubble and for the voice. */
@@ -36,7 +33,10 @@ export function fallbackLine(ctx: ActivityContext, tone: Tone): Line {
   const level = pushiness(tone.asked);
   const n = tone.unposted;
 
+  const stories = tone.moments ?? 0;
+
   if (tone.language === 'english') {
+    if (stories && level < 2) return same(`${stories === 1 ? 'One story' : `${stories} stories`} in your diary. Turn ${stories === 1 ? 'it' : 'them'} into a post?`);
     if (level >= 2 && n !== null && n > 1) {
       return same(level === 2 ? `${n} commits, zero posts. Is this a secret mission?` : `${n} commits, zero posts. I'm a bird, not your PR team. Post it!`);
     }
@@ -46,6 +46,11 @@ export function fallbackLine(ctx: ActivityContext, tone: Tone): Line {
     return around(subject, ['"', '" won\'t go viral on its own. Post it!']);
   }
 
+  if (stories && level < 2) {
+    return stories === 1
+      ? { text: 'Diary mein ek kahani hai. Post bana dein?', spoken: 'Diary में एक कहानी है। Post बना दें?' }
+      : { text: `Diary mein ${stories} kahaniyan hain. Post bana dein?`, spoken: `Diary में ${stories} कहानियाँ हैं। Post बना दें?` };
+  }
   if (level >= 2 && n !== null && n > 1) {
     return level === 2
       ? { text: `${n} commits, zero posts. Kisi ko batana hai ya nahi?`, spoken: `${n} commits, zero posts। किसी को बताना है या नहीं?` }
@@ -60,7 +65,7 @@ export function fallbackLine(ctx: ActivityContext, tone: Tone): Line {
 const DEVANAGARI = /[\u0900-\u097f]/;
 
 /** The model's line if it is fit to be shown and spoken, else null. */
-function parseLine(raw: string, ctx: ActivityContext, tone: Tone): Line | null {
+function parseLine(raw: string, facts: string, language: Language): Line | null {
   let d: any;
   try {
     d = JSON.parse(stripFence(raw));
@@ -72,10 +77,10 @@ function parseLine(raw: string, ctx: ActivityContext, tone: Tone): Line | null {
   const spoken = d.spoken.trim();
   if (text.length < 10 || text.length > LINE_MAX || spoken.length > LINE_MAX * 2 || /\n/.test(text) || !/[?!.]$/.test(text)) return null;
   // An invented "37 commits" would be a lie on screen.
-  const known: string[] = `${tone.unposted ?? ''} ${tone.asked} ${ctx.commits.map((c) => c.subject).join(' ')}`.match(/\d+/g) ?? [];
+  const known: string[] = facts.match(/\d+/g) ?? [];
   const used: string[] = text.match(/\d+/g) ?? [];
   if (used.some((n) => !known.includes(n))) return null;
-  if (tone.language === 'english') return same(text);
+  if (language === 'english') return same(text);
   return !DEVANAGARI.test(text) && DEVANAGARI.test(spoken) ? { text, spoken } : null;
 }
 
@@ -144,7 +149,8 @@ export class SarvamBrain implements Brain {
         schema: LINE_SCHEMA,
         timeoutMs: 12_000,
       });
-      return parseLine(reply, ctx, tone) ?? fallbackLine(ctx, tone);
+      const facts = `${tone.unposted ?? ''} ${tone.asked} ${tone.moments ?? ''} ${ctx.commits.map((c) => c.subject).join(' ')}`;
+      return parseLine(reply, facts, tone.language) ?? fallbackLine(ctx, tone);
     } catch {
       return fallbackLine(ctx, tone);
     }
@@ -158,10 +164,32 @@ export class SarvamBrain implements Brain {
     }
   }
 
+  async ask(raw: Moment, project: string, language: Language): Promise<Line> {
+    const moment = redactMoment(raw);
+    const plain = fallbackQuestion(moment, language);
+    if (moment.kind === 'logged') return plain; // Nothing to add, and the user is waiting.
+    try {
+      const facts = JSON.stringify(momentForModel(moment, project));
+      const reply = await this.#client.chat({
+        system: questionSystem(language), user: `The moment (JSON data):\n${facts}`,
+        maxTokens: 300, effort: 'none', schema: LINE_SCHEMA, timeoutMs: 12_000,
+      });
+      const line = parseLine(reply, facts, language);
+      return line && line.text.split('?').length === 2 ? line : plain;
+    } catch {
+      return plain;
+    }
+  }
+
+  transcribe(recording: Recording, names: string[]): Promise<string> {
+    return this.#client.transcribe(recording, names);
+  }
+
   /** Writes both languages at once. Throws SarvamError only when neither worked; show its `friendly` text. */
-  async draft(raw: ActivityContext): Promise<Drafts> {
+  async draft(raw: ActivityContext, entries: DiaryEntry[] = []): Promise<Drafts> {
     const ctx = redactContext(raw);
-    const [hinglish, english] = await Promise.allSettled([this.#write(ctx, 'hinglish'), this.#write(ctx, 'english')]);
+    const diary = entries.map(redactEntry);
+    const [hinglish, english] = await Promise.allSettled([this.#write(ctx, diary, 'hinglish'), this.#write(ctx, diary, 'english')]);
     if (hinglish.status === 'rejected' && english.status === 'rejected') throw hinglish.reason;
     const written = [hinglish, english].map((r) => (r.status === 'fulfilled' ? r.value : null));
     const post = (w: Written | null | undefined): PostText | null => (w ? { x: w.x, linkedin: w.linkedin } : null);
@@ -171,12 +199,12 @@ export class SarvamBrain implements Brain {
     };
   }
 
-  async #write(ctx: ActivityContext, language: Language): Promise<Written> {
+  async #write(ctx: ActivityContext, diary: DiaryEntry[], language: Language): Promise<Written> {
     // Models miss character limits, so aim a little under the real one.
     const system = draftSystem(language, this.#suffix.budget - 30);
     const ask = async () =>
       parseDrafts(
-        await this.#client.chat({ system, user: activityMessage(ctx, 'full'), maxTokens: 4096, effort: 'low', schema: DRAFT_SCHEMA }),
+        await this.#client.chat({ system, user: activityMessage(ctx, 'full', diary), maxTokens: 4096, effort: 'low', schema: DRAFT_SCHEMA }),
       );
     const w = (await ask()) ?? (await ask());
     if (!w) throw new SarvamError('Sarvam chat: drafts were not valid JSON', 0, 'bad_output');
@@ -223,7 +251,16 @@ export class MockBrain implements Brain {
     return null;
   }
 
-  async draft(raw: ActivityContext): Promise<Drafts> {
+  async ask(moment: Moment, _project: string, language: Language): Promise<Line> {
+    return fallbackQuestion(redactMoment(moment), language);
+  }
+
+  async transcribe(): Promise<string> {
+    return '[sample] Yahan aapka jawab aayega. Awaaz ko text banane ke liye Sarvam key chahiye.';
+  }
+
+  async draft(raw: ActivityContext, entries: DiaryEntry[] = []): Promise<Drafts> {
+    if (entries.length) return this.#fromDiary(redactContext(raw), entries.map(redactEntry));
     const ctx = redactContext(raw);
     const commits = ctx.commits.slice(0, 3);
     const newest = plainSubject(commits[0]?.subject ?? '') || 'work in progress, nothing committed yet';
@@ -240,6 +277,22 @@ export class MockBrain implements Brain {
           'This text was put together from commit messages without a model. Add a Sarvam key to get a real draft.'),
       },
       sourceCommits: commits.map((c) => c.shortHash),
+    };
+  }
+
+  /** The user's answers as they are, one after the other. */
+  #fromDiary(ctx: ActivityContext, diary: DiaryEntry[]): Drafts {
+    const answers = diary.map((e) => e.answer.replace(/^\[sample\]\s*/, ''));
+    const write = (note: string): PostText => ({
+      x: this.#suffix.add(trimToX(`[sample] ${answers.at(-1)}`, this.#suffix.budget)),
+      linkedin: this.#suffix.add([`[sample] ${answers[0]}`, ...answers.slice(1), note].join('\n\n')),
+    });
+    return {
+      posts: {
+        hinglish: write('Yeh aapke apne shabd hain, jaise diary mein hain. Sarvam key ke saath inse ek post banegi.'),
+        english: write('These are your own words, straight from the diary. With a Sarvam key they become a post.'),
+      },
+      sourceCommits: realCommits(diary.flatMap((e) => e.commit ?? []), ctx),
     };
   }
 }

@@ -22,7 +22,10 @@ const [out] = await packager({
   dir: stage, out: 'release', name: 'Chirp Preview', platform: 'darwin', arch: 'arm64',
   electronVersion: JSON.parse(await readFile('node_modules/electron/package.json', 'utf8')).version,
   appBundleId: 'dev.chirp.preview', icon: 'scripts/icon.icns', prune: false, asar: { unpack: '**/*.node' },
-  extendInfo: { LSUIElement: true }, // lives in the menu bar, not the Dock
+  extendInfo: {
+    LSUIElement: true, // lives in the menu bar, not the Dock
+    NSMicrophoneUsageDescription: 'Chirp listens only while you answer a question. The preview never keeps or sends what you say.',
+  },
   // Apple silicon only runs signed code; this is a local signature, not a Developer ID.
   ...(process.platform === 'darwin' ? { osxSign: { identity: '-', identityValidation: false } } : {}),
 });

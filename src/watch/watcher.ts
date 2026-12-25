@@ -3,6 +3,7 @@ import { realpathSync, watch, type FSWatcher } from 'node:fs';
 import { lstat, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Trigger } from '../shared/types';
+import { isResultsPath } from './moments';
 import { headHash, ignoredPaths, isNoisePath, reflog } from './git';
 
 const DEBOUNCE_MS = 500;
@@ -17,8 +18,8 @@ export interface WatcherOptions {
 /** Commits the user made here. Amends, merges, pulls, rebases, checkouts and resets are not shipping. */
 const isShipping = (action: string): boolean => /^commit( \(initial\))?:/.test(action);
 
-/** Emits 'activity' ({ trigger }) and, once, 'error' when the folder is gone. */
-export class ProjectWatcher extends EventEmitter<{ activity: [{ trigger: Trigger }]; error: [Error] }> {
+/** Emits 'activity' ({ trigger }), 'saved' (paths the user or their program wrote) and, once, 'error' when the folder is gone. */
+export class ProjectWatcher extends EventEmitter<{ activity: [{ trigger: Trigger }]; saved: [string[]]; error: [Error] }> {
   private readonly pollMs: number;
   private readonly burstEdits: number;
   private readonly burstQuietMs: number;
@@ -184,7 +185,11 @@ export class ProjectWatcher extends EventEmitter<{ activity: [{ trigger: Trigger
       if (this.ignored.size > 5000) this.ignored.clear();
       if (ignored) for (const p of unknown) this.ignored.set(p, ignored.has(p));
 
-      const counted = files.filter((p) => !(ignored?.has(p) || this.ignored.get(p))).length;
+      const own = files.filter((p) => !(ignored?.has(p) || this.ignored.get(p)));
+      // Results are often kept out of Git, but they are still news.
+      const saved = [...new Set([...own, ...files.filter(isResultsPath)])];
+      if (saved.length > 0) this.emit('saved', saved);
+      const counted = own.length;
       if (counted === 0) return;
       this.edits += counted;
       clearTimeout(this.quietTimer);

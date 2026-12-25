@@ -36,6 +36,7 @@ function parse(raw: unknown): Data {
       lastSeenHash: typeof v.lastSeenHash === 'string' ? v.lastSeenHash : null,
       lastPostHash: typeof v.lastPostHash === 'string' ? v.lastPostHash : null,
       asked: typeof v.asked === 'number' && v.asked >= 0 ? Math.floor(v.asked) : 0,
+      lastQuestionAt: typeof v.lastQuestionAt === 'number' ? v.lastQuestionAt : null,
     };
   }
   return {

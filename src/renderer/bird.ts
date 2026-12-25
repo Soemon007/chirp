@@ -47,7 +47,7 @@ const BIRD_SVG = `
   </g></g></g>
 </svg>`;
 
-export type Mood = 'away' | 'asleep' | 'idle' | 'thinking' | 'happy' | 'sorry';
+export type Mood = 'away' | 'asleep' | 'idle' | 'thinking' | 'listening' | 'happy' | 'sorry';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 

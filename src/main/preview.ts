@@ -1,51 +1,86 @@
-import type { ActivityContext, Drafts, Language, Line, PostText } from '../shared/types';
-import type { Nudge } from './controller';
+import { fallbackLine, MockBrain } from '../core/brain';
+import { fallbackQuestion } from '../core/moments';
+import type { ActivityContext, DiaryEntry, Drafts, Language, Line, Moment, PostText } from '../shared/types';
+import type { Nudge, Question } from './controller';
 
 /** A made-up project, so the character can be seen without a key, a folder or any commits. */
 const PROJECT = 'tidepool';
 
-interface Scene { subject: string; commits: number; line: Record<Language, Line> }
-const en = (text: string): Line => ({ text, spoken: text });
+const COMMITS = ['Use the harbour\'s time zone', 'Set one alarm for the next tide', 'Measure battery use'];
+const shortHash = (subject: string) => Buffer.from(subject).toString('hex').slice(-7);
 
-const SCENES: Scene[] = [
+/** What happens while the user builds, and what they might answer. */
+const MOMENTS: { moment: Moment; answer: Record<Language, string> }[] = [
   {
-    subject: 'Warn when the tide turns', commits: 3,
-    line: { hinglish: { text: 'Tide alerts chal gaye! Post kar dein?', spoken: 'Tide alerts चल गए! Post कर दें?' }, english: en('Tide alerts work now. Want to post about it?') },
+    moment: { kind: 'struggle', file: 'src/alerts.ts', minutes: 134, subject: COMMITS[0]!, commit: shortHash(COMMITS[0]!) },
+    answer: {
+      hinglish: 'Alert ek ghanta late aa raha tha. Do ghante baad dikha ki app phone ka timezone le rahi thi, harbour ka nahi.',
+      english: "The alert came an hour late. It took me two hours to see that the app used the phone's time zone and not the harbour's.",
+    },
   },
   {
-    subject: 'Add a dark mode', commits: 8,
-    line: { hinglish: { text: 'Dark mode bhi ready. Ab toh ek post banta hai?', spoken: 'Dark mode भी ready। अब तो एक post बनता है?' }, english: en('Dark mode is done too. That deserves a post, right?') },
+    moment: { kind: 'reverted', file: 'src/poll.ts', abandoned: 'Poll every minute', commit: shortHash(COMMITS[1]!) },
+    answer: {
+      hinglish: 'Har minute check karne se battery jaa rahi thi. Ab agla tide pehle se nikal ke bas ek alarm lagta hai.',
+      english: 'Checking every minute ate the battery. Now it works out the next tide up front and sets a single alarm.',
+    },
   },
   {
-    subject: 'Remember the last harbour', commits: 14,
-    line: { hinglish: { text: '14 commits, zero posts. Kisi ko batana hai ya secret mission hai?', spoken: '14 commits, zero posts। किसी को बताना है या secret mission है?' }, english: en('14 commits, zero posts. Is this a secret mission?') },
-  },
-  {
-    subject: 'Show the next seven days', commits: 17,
-    line: { hinglish: { text: '17 commits, zero posts. Main bird hoon, PR team nahi. Post kar do!', spoken: '17 commits, zero posts। मैं bird हूँ, PR team नहीं। Post कर दो!' }, english: en("17 commits, zero posts. I'm a bird, not your PR team. Post it!") },
+    moment: { kind: 'results', file: 'results/battery.json', metric: { name: 'battery per hour', before: '9%', after: '2%' } },
+    answer: {
+      hinglish: 'Bas polling hatayi. Itna fark ek hi cheez se aayega, yeh socha nahi tha.',
+      english: "I only took the polling out. I didn't expect one thing to make that much difference.",
+    },
   },
 ];
+const LOGGED: Record<Language, string> = {
+  hinglish: 'Socha tha tide ka data free milega. Teen API dekhe, sirf ek mein chhote harbour hain.',
+  english: 'I thought tide data would be free. I looked at three APIs and only one has the small harbours.',
+};
+
+/** The nudges after that, once for each time the user says not now. */
+const COUNTS = [8, 11, 14, 17];
 
 const POSTS: Record<Language, PostText> = {
   hinglish: {
-    x: '[sample] Meri tide app ab khud bata deti hai ki paani kab badlega. Pehle har baar app khol ke check karna padta tha. Ab ek notification aata hai, aur bas.',
-    linkedin: '[sample] Meri tide app ab khud bata deti hai ki paani kab badlega.\n\nPehle har baar app khol ke check karna padta tha. Ab app apne harbour ka time dekh ke pehle hi notification bhej deti hai.\n\nTimezone ne thoda pareshan kiya: alert ek ghanta late aa raha tha. Ab time harbour ke hisaab se lagta hai, phone ke hisaab se nahi.',
+    x: '[sample] Tide alert ek ghanta late aa raha tha. Do ghante baad dikha: app phone ka timezone le rahi thi, harbour ka nahi. Har minute wali polling bhi hata di. Battery 9% se 2%.',
+    linkedin: '[sample] Meri tide app ka alert ek ghanta late aa raha tha.\n\nDo ghante ek hi file mein lage. Phir dikha ki app phone ka timezone le rahi thi, harbour ka nahi.\n\nUsi chakkar mein har minute wali polling bhi hata di, battery jaa rahi thi. Ab agla tide pehle se nikal ke bas ek alarm lagta hai. Battery 9% se 2% per hour. Itna fark ek hi cheez se aayega, yeh socha nahi tha.',
   },
   english: {
-    x: '[sample] My tide app now tells you when the tide is about to turn. You used to have to open it and check. Now you get one notification, and that is it.',
-    linkedin: '[sample] My tide app now tells you when the tide is about to turn.\n\nYou used to have to open it and check. Now it looks up your harbour and sends a notification ahead of time.\n\nTime zones got in the way for a while: the alert kept arriving an hour late. It now uses the harbour\'s time instead of the phone\'s.',
+    x: "[sample] My tide alert came an hour late. Two hours in, I saw the app was using the phone's time zone, not the harbour's. I also took out the check that ran every minute. Battery went from 9% to 2%.",
+    linkedin: "[sample] My tide app sent its alert an hour late.\n\nThat was two hours in one file, until I saw that it used the phone's time zone and not the harbour's.\n\nWhile I was in there I took out the check that ran every minute, because it ate the battery. Now the app works out the next tide up front and sets a single alarm. Battery went from 9% to 2% an hour. I didn't expect one thing to make that much difference.",
   },
 };
 
-function context(upTo: number): ActivityContext {
-  const commits = SCENES.slice(0, upTo + 1).reverse().map(({ subject }) => {
-    const hash = Buffer.from(subject).toString('hex').slice(-40);
-    return { hash, shortHash: hash.slice(-7), subject, body: '', date: '2026-12-25T10:00:00+05:30', filesChanged: 3, insertions: 84, deletions: 12 };
-  });
+function context(): ActivityContext {
+  const commits = [...COMMITS].reverse().map((subject) => ({
+    hash: shortHash(subject).padEnd(40, '0'), shortHash: shortHash(subject), subject, body: '', date: '2026-12-25T10:00:00+05:30', filesChanged: 3, insertions: 84, deletions: 12,
+  }));
   return {
     projectName: PROJECT, branch: 'main', trigger: 'commit', commits, uncommittedStat: '',
-    changedFiles: ['src/alerts.ts', 'src/theme.css', 'src/harbour.ts'], diffExcerpt: '', readmeExcerpt: 'Tide times for your harbour.',
+    changedFiles: ['src/alerts.ts', 'src/poll.ts', 'results/battery.json'], diffExcerpt: '', readmeExcerpt: 'Tide times for your harbour.',
   };
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const isSample = (answer: string) => [...MOMENTS.map((m) => m.answer), LOGGED].some((a) => Object.values(a).includes(answer));
+
+/** Answers with the made-up project, or with the user's own words once they have typed some. */
+class PreviewBrain extends MockBrain {
+  constructor(private readonly suffix: string, private readonly answer: () => string) { super({ suffix }); }
+
+  override async transcribe(): Promise<string> {
+    await pause(1300);
+    return this.answer();
+  }
+
+  override async draft(ctx: ActivityContext, diary: DiaryEntry[] = []): Promise<Drafts> {
+    await pause(1600);
+    if (diary.some((e) => !isSample(e.answer))) return super.draft(ctx, diary);
+    const end = this.suffix && `\n\n${this.suffix}`;
+    const post = (p: PostText): PostText => ({ x: p.x + end, linkedin: p.linkedin + end });
+    return { posts: { hinglish: post(POSTS.hinglish), english: post(POSTS.english) }, sourceCommits: ctx.commits.slice(1).map((c) => c.shortHash) };
+  }
 }
 
 /** Long enough to see it settle into the folder. */
@@ -53,54 +88,83 @@ const MOVE_IN_MS = 4200;
 /** Long enough to see it asleep. */
 const NAP_MS = 5000;
 const AGAIN_MS = 4500;
+const LAST = MOMENTS.length + COUNTS.length;
 
-/** Plays the whole story: it moves into a folder, naps, wakes for a commit, and every time the bird is sent away it comes back pushier, four times in all. */
+export interface Stage {
+  language(): Language;
+  /** Answers in the diary that no post has used. */
+  waiting(): number;
+  nudge(n: Nudge): void;
+  question(q: Question): void;
+  asleep(): void;
+}
+
+/** Plays the whole story: the bird moves into a folder, naps, wakes up to ask about three moments, then wants a post and gets pushier each time. */
 export class Preview {
+  /** The next thing to happen: first the moments, then the nudges. */
   private scene = 0;
+  private asked: Record<Language, string> = LOGGED;
   private timer: NodeJS.Timeout | undefined;
 
-  constructor(private readonly language: () => Language, private readonly show: (n: Nudge) => void, private readonly asleep: () => void) {}
+  constructor(private readonly stage: Stage) {}
+
+  brain(suffix: string): MockBrain { return new PreviewBrain(suffix, () => this.asked[this.stage.language()]); }
+  recentWork(): ActivityContext { return context(); }
 
   /** It has been given a folder: let it settle, fall asleep, then wake up for the first time. */
   moveIn() {
     this.scene = 0;
     clearTimeout(this.timer);
-    this.timer = setTimeout(this.asleep, MOVE_IN_MS); // going to sleep calls dismissed(), which sets the alarm
+    this.timer = setTimeout(() => this.stage.asleep(), MOVE_IN_MS); // going to sleep calls dismissed(), which sets the alarm
   }
 
-  /** Called from the menu bar or the shortcut: skip the wait, or begin again once the arc is over. */
-  summon() {
-    if (this.scene >= SCENES.length) this.scene = 0;
+  /** From the menu: skip the wait, or begin again once the story is over. */
+  next() {
+    if (this.scene >= LAST) this.scene = 0;
     this.play();
   }
 
-  /** The bubble was closed without a post. */
-  dismissed() { if (this.scene < SCENES.length) this.later(this.scene === 0 ? NAP_MS : AGAIN_MS); }
+  /** The user clicked the bird. */
+  tell() {
+    clearTimeout(this.timer);
+    this.asked = LOGGED;
+    this.ask({ kind: 'logged' });
+  }
 
-  /** A post was opened: the bird is happy, and the next call starts from the friendly line. */
-  posted() { clearTimeout(this.timer); this.scene = SCENES.length; }
+  /** The bubble was closed. */
+  dismissed() {
+    clearTimeout(this.timer);
+    if (this.scene < LAST) this.timer = setTimeout(() => this.play(), this.scene === 0 ? NAP_MS : AGAIN_MS);
+  }
+
+  /** A post was opened: the bird is happy, and leaves the user alone until called. */
+  posted() {
+    clearTimeout(this.timer);
+    this.scene = LAST;
+  }
 
   stop() { clearTimeout(this.timer); }
 
-  drafts(suffix: string): Drafts {
-    const end = suffix && `\n\n${suffix}`;
-    const post = (p: PostText): PostText => ({ x: p.x + end, linkedin: p.linkedin + end });
-    const { commits } = context(0);
-    return { posts: { hinglish: post(POSTS.hinglish), english: post(POSTS.english) }, sourceCommits: commits.map((c) => c.shortHash) };
+  private ask(moment: Moment) {
+    const language = this.stage.language();
+    const line = fallbackQuestion(moment, language);
+    // Silent when the user came to speak.
+    this.stage.question({ moment, line: line.text, speech: null, ...(moment.kind === 'logged' ? {} : { standIn: this.voice(line) }) });
   }
 
-  private later(ms: number) {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.play(), ms);
-  }
+  private voice = (line: Line) => ({ text: line.spoken, lang: this.stage.language() === 'hinglish' ? 'hi-IN' : 'en-IN' });
 
   private play() {
     clearTimeout(this.timer);
-    const i = this.scene;
-    const scene = SCENES[i];
-    if (!scene) return;
-    this.scene++;
-    const line = scene.line[this.language()];
-    this.show({ ctx: context(i), line: line.text, speech: null, standIn: { text: line.spoken, lang: this.language() === 'hinglish' ? 'hi-IN' : 'en-IN' }, level: i as Nudge['level'] });
+    const i = this.scene++;
+    const now = MOMENTS[i];
+    if (now) {
+      this.asked = now.answer;
+      return this.ask(now.moment);
+    }
+    const level = (i - MOMENTS.length) as Nudge['level'];
+    const ctx = context();
+    const line = fallbackLine(ctx, { language: this.stage.language(), asked: level, unposted: COUNTS[level]!, moments: this.stage.waiting() });
+    this.stage.nudge({ ctx, line: line.text, speech: null, standIn: this.voice(line), level });
   }
 }

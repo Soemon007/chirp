@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAction } from '../../src/main/actions';
-import { Controller, type Nudge, type Picture } from '../../src/main/controller';
+import { Controller, type Nudge, type Question, type Picture } from '../../src/main/controller';
+import { Diary } from '../../src/main/diary';
 import type { UiState } from '../../src/shared/ipc';
-import type { ActivityContext, Drafts } from '../../src/shared/types';
+import type { ActivityContext, DiaryEntry, Drafts, Recording } from '../../src/shared/types';
 
 const commit = (shortHash: string) => ({ hash: shortHash + '0', shortHash, subject: 'Fix', body: '', date: '', filesChanged: 1, insertions: 1, deletions: 0 });
 const ctx: ActivityContext = {
@@ -17,12 +18,15 @@ function make() {
   const calls: { resolve(d: Drafts): void; reject(e: Error): void }[] = [];
   const log: string[] = [];
   const states: UiState[] = [];
+  const diary = new Diary();
+  const transcribe = vi.fn(async (_r: Recording, _names: string[]) => 'timezone galat tha');
+  const given: DiaryEntry[][] = [];
   const deps = {
     push: (s: UiState) => { states.push(s); },
     brain: () => ({
       isMock: false,
-      decide: vi.fn(), line: vi.fn(), speak: vi.fn(),
-      draft: () => new Promise<Drafts>((resolve, reject) => calls.push({ resolve, reject })),
+      decide: vi.fn(), line: vi.fn(), speak: vi.fn(), ask: vi.fn(), transcribe,
+      draft: (_c: ActivityContext, d: DiaryEntry[] = []) => (given.push(d), new Promise<Drafts>((resolve, reject) => calls.push({ resolve, reject }))),
     }),
     redact: (c: ActivityContext) => c,
     friendly: () => 'Sarvam is busy.',
@@ -35,9 +39,13 @@ function make() {
     posted: vi.fn(),
     openExternal: vi.fn(async (u: string) => { log.push(`open ${u}`); }),
     forceNudge: vi.fn(async () => {}),
+    diary: () => diary,
+    recentWork: vi.fn(async () => ctx),
+    postPicture: () => null,
+    names: () => ['demo'],
     setup: () => ({ hasKey: true, folder: 'f' }),
   };
-  return { c: new Controller(deps), calls, log, states, deps };
+  return { c: new Controller(deps), calls, log, states, deps, diary, transcribe, given };
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -223,5 +231,69 @@ describe('parseAction', () => {
   it.each([null, 'close', {}, { type: 'quit' }, { type: 'choose', platform: 'mastodon' }, { type: 'open', platform: 'x' },
     { type: 'open', platform: 'x', text: '  ' }, { type: 'open', platform: 'x', text: 'a'.repeat(10_001) }, { type: 'save-key', key: 3 }])('rejects %j', (raw) => {
     expect(parseAction(raw)).toBeNull();
+  });
+});
+
+describe('the diary', () => {
+  const q: Question = { moment: { kind: 'struggle', file: 'src/a.ts', minutes: 134, subject: 'Fix', commit: 'aaa' }, line: 'Kya toot gaya tha?', speech: null };
+  const clip = { type: 'answer-audio', bytes: new Uint8Array([1]), mimeType: 'audio/wav' } as const;
+
+  it('hears an answer, lets the user correct it, and writes the post from it', async () => {
+    const { c, calls, transcribe, diary, given } = make();
+    expect(c.onQuestion(q)).toBe(true);
+    expect(c.state).toMatchObject({ view: 'ask', phase: 'question', evidence: 'a.ts, 2 h 14 min', logged: false });
+    c.handle(clip);
+    expect(c.state).toMatchObject({ phase: 'hearing' });
+    await tick();
+    expect(transcribe).toHaveBeenCalledWith({ bytes: clip.bytes, mimeType: 'audio/wav' }, ['demo']);
+    expect(c.state).toMatchObject({ phase: 'heard', heard: 'timezone galat tha' });
+    expect(diary.all()).toEqual([]); // nothing is kept until the user says so
+    c.handle({ type: 'answer', text: 'Timezone galat tha.' });
+    expect(c.state).toMatchObject({ view: 'saved', waiting: 1, line: 'Likh liya! Diary mein ek kahani hai.' });
+    expect(diary.all()).toMatchObject([{ kind: 'struggle', question: 'Kya toot gaya tha?', answer: 'Timezone galat tha.', commit: 'aaa', postedAt: null }]);
+
+    c.handle({ type: 'write-post' });
+    await tick();
+    expect(given[0]).toMatchObject([{ answer: 'Timezone galat tha.' }]);
+    calls[0]!.resolve(drafts);
+    await tick();
+    expect(c.state).toMatchObject({ view: 'draft', quotes: ['Timezone galat tha.'] });
+    expect(diary.waiting()).toHaveLength(1);
+    c.handle({ type: 'open', platform: 'x', text: 'edited' });
+    await tick();
+    expect(diary.waiting()).toHaveLength(0);
+  });
+
+  it('keeps the recording when Sarvam fails, so it can be tried again', async () => {
+    const { c, transcribe } = make();
+    c.onQuestion(q);
+    transcribe.mockRejectedValueOnce(new Error('busy'));
+    c.handle(clip);
+    await tick();
+    expect(c.state).toMatchObject({ phase: 'heard', problem: 'Sarvam is busy.', canRetry: true });
+    c.handle({ type: 'hear-again' });
+    await tick();
+    expect(c.state).toMatchObject({ phase: 'heard', heard: 'timezone galat tha' });
+  });
+
+  it('does not interrupt a draft or an answer with another question', async () => {
+    const { c, calls } = make();
+    c.onQuestion(q);
+    expect(c.onQuestion(q)).toBe(false);
+    c.handle({ type: 'close' });
+    c.onNudge(nudge);
+    c.handle({ type: 'choose', platform: 'x' });
+    calls[0]!.resolve(drafts);
+    await tick();
+    expect(c.onQuestion(q)).toBe(false);
+  });
+
+  it('shows entries newest first and forgets them', () => {
+    const { c, diary } = make();
+    for (const answer of ['one', 'two']) diary.add({ kind: 'logged', evidence: '', question: 'q', answer, commit: null });
+    c.showDiary();
+    expect(c.state).toMatchObject({ view: 'diary', waiting: 2, entries: [{ answer: 'two' }, { answer: 'one' }] });
+    c.handle({ type: 'forget', id: diary.all()[0]!.id });
+    expect(c.state).toMatchObject({ entries: [{ answer: 'two' }] });
   });
 });
