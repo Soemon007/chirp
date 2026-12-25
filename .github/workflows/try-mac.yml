@@ -18,7 +18,7 @@ jobs:
   mac:
     needs: build
     runs-on: macos-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - run: npm install --no-save --ignore-scripts vitest typescript >/dev/null 2>&1; npx vitest run test/main/badge.test.ts
@@ -55,17 +55,22 @@ jobs:
           const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
           const pane=v=>ev(`(()=>{let e=document.adoptedStyleSheets[0]||new CSSStyleSheet();e.replaceSync('.glass{--pane:${v} !important}');document.adoptedStyleSheets=[e]})()`);
           await sleep(2000);
-          const cdp=(method,params)=>new Promise(r=>{w.set(++id,r);ws.send(JSON.stringify({id,method,params}))});
-          const f=process.env.HOME+'/Desktop/qrd_bench',d={items:[],files:[f],dragOperationsMask:7};
-          for(const type of ['dragEnter','dragOver','drop'])await cdp('Input.dispatchDragEvent',{type,x:340,y:400,data:d});
-          await sleep(2500);shot('a_moved');const sh=c=>{try{return execSync(c,{timeout:9000}).toString()}catch(e){return 'ERR '+e.message}};
-          console.log('files',JSON.stringify(sh('ls -A '+f)),'git',JSON.stringify(sh(`git -C ${f} status --porcelain`)));
-          const until=async v=>{for(let k=0;k<90;k++){if(await ev(`document.getElementById('bubble').dataset.view==='${v}'&&!document.getElementById('bubble').classList.contains('leaving')`))return console.log('view',v);await sleep(150)}console.log('TIMEOUT',v)};
-          await until('ask');await sleep(1300);shot('b_ask');await click('Type');await sleep(500);
-          await ev(`(()=>{const a=document.getElementById('answer');a.value='Timezone ne do ghante kha liye.';a.oninput()})()`);await sleep(300);await click('Save');await until('saved');await sleep(900);shot('c_saved');await click('Open diary');await until('diary');await sleep(900);shot('d_diary');
-          await click('Write a post');await until('draft');await sleep(900);console.log(await ev(`document.getElementById('post').value`));shot('e_draft');
-          await ev(`chirp.send({type:'close'})`);await sleep(4200);shot('c_nap');for(const v of ['ask','ask','nudge','nudge','nudge']){await until(v);await sleep(700);await click('Not now');await sleep(600)}
-          await until('nudge');await sleep(1500);shot('f_mic');console.log('alive',await ev(`document.getElementById('bubble').innerText`));
-          sh('pkill -f "MacOS/Chirp Preview"');process.exit();
+          const L=["Commit message: final_final_v3. LinkedIn ko kya bataun?", "Bug 3 ghante ka tha, fix ek comma ka. Yeh toh post banta hai!", "Git push ho gaya. Ab thoda self-promotion bhi push kar do.", "Production mein chal raha hai aur kisi ko pata nahi? Post karo!", "localhost pe famous hone se kuch nahi hota. Post kar do!"],P="Do ghante timezone se lada. Bug mera nahi, phone ka tha.\n\nTide alerts ab harbour ke time pe aate hain. Samundar IST nahi dekhta.\\n\\n@SarvamAI @SarvamForDevs #SarvamYearEndHackathon";
+          const shot2=n=>{execSync(`screencapture -x -R540,100,484,668 -t jpg ${n}.jpg`,{timeout:15000});console.log('took',n)};
+          const until=async v=>{for(let k=0;k<120;k++){if(await ev(`document.getElementById('bubble').dataset.view==='${v}'&&!document.getElementById('bubble').hidden&&!document.getElementById('bubble').classList.contains('leaving')`))return;await sleep(120)}console.log('TIMEOUT',v)};
+          const look=n=>ev(`document.documentElement.dataset.look='${n}'`);
+          const nap=async n=>{await look(n);await sleep(1900);await ev(`document.getElementById('bird').classList.remove('peek');document.getAnimations().filter(a=>a.animationName==='zzz').forEach(a=>{a.pause();a.currentTime=(a.effect.getTiming().delay||0)+1900})`);await sleep(150);console.log(n,await ev(`document.getElementById('bird').dataset.mood+document.getElementById('bird').className`));shot2('s'+n)};
+          await click('Use a sample');
+          await until('ask');await sleep(500);await click('Type');await sleep(400);await ev(`(()=>{const a=document.getElementById('answer');a.value='Do ghante timezone se lada.';a.oninput()})()`);await sleep(200);await click('Save');await until('saved');await sleep(500);await click('Later');await nap(1);
+          await until('ask');await sleep(500);await click('Not now');await nap(2);
+          await until('ask');await sleep(500);await click('Not now');await nap(3);
+          await until('nudge');await sleep(500);await click('Not now');await nap(4);
+          await until('nudge');await sleep(500);await click('Not now');await nap(5);
+          await until('nudge');await sleep(3500);
+          for(let n=1;n<=5;n++){await look(n);await ev(`(()=>{const b=document.getElementById('bird');b.dataset.temper='0';b.style.setProperty('--open','.85','important');document.getElementById('bubble').dataset.level='0';document.querySelectorAll('.sample').forEach(e=>e.remove());document.querySelector('.line').textContent=${JSON.stringify(L[n-1])}})()`);await sleep(1100);shot2('l'+n)}
+          await ev(`document.getElementById('bird').style.removeProperty('--open')`);
+          await click('X');await until('draft');await sleep(1200);
+          for(let n=1;n<=5;n++){await look(n);await ev(`(()=>{const a=document.getElementById('post');a.value=${JSON.stringify(P)};a.dispatchEvent(new Event('input',{bubbles:true}));a.oninput?.()})()`);await sleep(1100);shot2('w'+n)}
+          execSync('pkill -f "MacOS/Chirp Preview" || true');process.exit();
           X
-          node t.mjs; true; true
+          node t.mjs || true; for f in s1 s2 s3 s4 s5 l1 l2 l3 l4 l5 w1 w2 w3 w4 w5; do base64 -i $f.jpg | tr -d '\n' | fold -w 3000 | sed "s/^/IMG $f /"; echo; sleep 1; done; true
