@@ -351,7 +351,7 @@ details p { margin-top: 4px; color: var(--muted); }
   .nest-front::before { content: ""; position: absolute; inset: 6px 7px -20px; border: 2px dashed rgb(255 255 255 / .7); border-radius: 18px 18px 0 0; }
   #nest-name { font: 700 14px/54px "SF Pro Rounded", ui-rounded, system-ui, sans-serif; }
   #perch { margin-top: 18px; }
-  #bubble { background: var(--pane); box-shadow: 0 0 0 2.5px var(--pb), 0 8px 20px rgb(20 10 30 / .28); }
+  #bubble { --pane: var(--solid); background: var(--pane); box-shadow: 0 0 0 2.5px var(--pb), 0 8px 20px rgb(20 10 30 / .28); }
   #bubble::before { inset: auto 84px -17px auto; width: 30px; height: 20px; padding: 0; border-radius: 0; mask: none; background: var(--pane); clip-path: none; border: 0;
     background: conic-gradient(from 0deg at 50% 50%, transparent, transparent); }
   #bubble::after { content: ""; position: absolute; right: 88px; bottom: -11px; width: 20px; height: 20px; background: var(--pane); border: solid var(--pb); border-width: 0 2.5px 2.5px 0; border-bottom-right-radius: 5px; transform: rotate(45deg) skew(8deg, 8deg); }
@@ -366,7 +366,7 @@ details p { margin-top: 4px; color: var(--muted); }
   --s1: #f0607e; --s2: #d8456a; --s3: #ffe3d3; --blush: rgb(255 128 142 / .6);
   --n1: #ff9aa8; --n2: #ec6480; --nt: #fff;
   --ink: #331b3b; --muted: #6b4f70; --accent: #8c2f5e; --night: #4b2a55; --night-lit: #6f4579; --amber: #f0607e;
-  --line: rgb(75 42 85 / .18); --wash: rgb(75 42 85 / .08); --off: rgb(75 42 85 / .13); --pane: #fff8f1 !important;
+  --line: rgb(75 42 85 / .18); --wash: rgb(75 42 85 / .08); --off: rgb(75 42 85 / .13); --solid: #fff8f1;
 }
 [data-look="4"] {
   --pb: #274a5e; --pd: #183140; --pl: #3a657d; --pc: #548aa5; --pr: #8bbad0; --pe: #6b9db6; --ps: #fafeff; --ph: #dcecf2; --pk: #bcd6e0; --pp: transparent;
@@ -374,7 +374,7 @@ details p { margin-top: 4px; color: var(--muted); }
   --s1: #ffcf4a; --s2: #f2b526; --s3: #fff7dc; --blush: rgb(255 150 120 / .5);
   --n1: #58cdd3; --n2: #1b9ba6; --nt: #fff;
   --ink: #142c39; --muted: #48626f; --accent: #0f6b78; --night: #1c4256; --night-lit: #336a86; --amber: #ff9455;
-  --line: rgb(24 49 64 / .18); --wash: rgb(24 49 64 / .07); --off: rgb(24 49 64 / .12); --pane: #f4fcfe !important;
+  --line: rgb(24 49 64 / .18); --wash: rgb(24 49 64 / .07); --off: rgb(24 49 64 / .12); --solid: #f4fcfe;
 }
 /* 5: the developer: headphones, behind a laptop, talking in a terminal */
 [data-look="5"] {
@@ -382,7 +382,7 @@ details p { margin-top: 4px; color: var(--muted); }
   --hp: #c9f44f; --b1: #ffb938; --b2: #f59a1b; --b3: #d97808; --b4: #8c4a06; --b5: #ffdc92; --spark: #c9f44f;
   --nt: #c9f44f;
   --ink: #f1f4ee; --muted: #a3adb0; --accent: #c9f44f; --night: #b4e238; --night-lit: #d3fa67; --on-night: #14181e; --amber: #c9f44f; --chilli: #ff8f73;
-  --line: rgb(255 255 255 / .16); --wash: rgb(255 255 255 / .09); --off: rgb(255 255 255 / .14); --field: rgb(255 255 255 / .05); --raised: rgb(255 255 255 / .18); --pane: #14181e !important;
+  --line: rgb(255 255 255 / .16); --wash: rgb(255 255 255 / .09); --off: rgb(255 255 255 / .14); --field: rgb(255 255 255 / .05); --raised: rgb(255 255 255 / .18); --solid: #14181e;
   color: var(--ink);
   .phones { display: inline; }
   #perch { margin-top: 14px; }
@@ -396,7 +396,7 @@ details p { margin-top: 4px; color: var(--muted); }
   .nest-front { border-radius: 12px 12px 0 0; background: linear-gradient(165deg, #565f6c, #2b313a 60%); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .45), inset 0 0 0 1px rgb(255 255 255 / .08), 0 -2px 7px rgb(0 0 0 / .4); }
   #nest-name { font: 600 13px/48px ui-monospace, "SF Mono", monospace; }
   #nest-name::before { content: "~/"; opacity: .6; }
-  #bubble { background: var(--pane); box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 8px 22px rgb(0 0 0 / .4); }
+  #bubble { --pane: var(--solid); background: var(--pane); box-shadow: 0 0 0 1px rgb(255 255 255 / .16), 0 8px 22px rgb(0 0 0 / .4); }
   #bubble::before { display: none; }
   .line, .title, button, textarea, .evidence, .hint { font-family: ui-monospace, "SF Mono", monospace; }
   .line { font-size: 17.5px; line-height: 1.45; letter-spacing: -.02em; }
