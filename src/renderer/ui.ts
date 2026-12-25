@@ -1,4 +1,4 @@
-import type { UiState } from '../shared/ipc';
+import type { NestView, UiState } from '../shared/ipc';
 import type { Language, Platform, PostText } from '../shared/types';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
@@ -13,7 +13,9 @@ const HOTKEY = isMac ? 'Cmd+Shift+Y' : 'Ctrl+Shift+Y';
 
 const bubble = document.getElementById('bubble')!;
 const bird = new Bird(document.getElementById('bird')!);
+const perch = document.getElementById('perch')!;
 const chirp = window.chirp;
+let nest: NestView = { name: null, nap: false, sink: 0, glass: 0 };
 
 type Child = Node | string | false | null | undefined;
 type Props = Record<string, unknown> & { class?: string; onclick?: (e: MouseEvent) => void };
@@ -181,6 +183,18 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
 }
 
 function setup(s: View<'setup'>): Child[] {
+  const title = (text: string) => h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, text), h('span', { class: 'gap' }), closeButton());
+  if (s.pretend) {
+    return s.folder
+      ? [title(`Cosy! I live in ${nest.name} now.`), h('p', { class: 'body' }, "I'll nap in here and wake up when you ship something.")]
+      : [
+        title("Hi, I'm Chirp. Give me a folder to live in."),
+        h('p', { class: 'body' }, 'Drop your project folder on me, or pick one.'),
+        h('div', { class: 'row foot' }, button('Choose folder', 'primary', () => chirp.send({ type: 'pick-folder' })),
+          button('Use a sample', 'secondary', () => chirp.send({ type: 'sample-folder' }))),
+        h('p', { class: 'hint note' }, "This is a preview. I only borrow the folder's name and never open it."),
+      ];
+  }
   const done = s.hasKey && !!s.folder && !s.error;
   const typed = bubble.querySelector<HTMLInputElement>('#key')?.value ?? '';
 
@@ -197,14 +211,14 @@ function setup(s: View<'setup'>): Child[] {
 
   return [
     h('div', { class: 'row head' },
-      h('p', { class: 'title' }, done ? "All set. I'll pop up when you ship something." : s.hasKey && s.folder ? 'One thing to fix first.' : "Hi, I'm Chirp. I'll tell you when your work is worth posting."),
+      h('p', { class: 'title' }, done ? `Cosy! I'll nap in ${nest.name} and wake up when you ship something.` : s.hasKey && s.folder ? 'One thing to fix first.' : "Hi, I'm Chirp. Give me your project folder and I'll tell you when it's worth a post."),
       h('span', { class: 'gap' }), closeButton()),
     h('div', { class: 'field' },
       h('span', { class: 'label' }, 'Project folder'),
       s.folder
         ? h('div', { class: 'row value' }, h('span', { class: 'path', title: s.folder }, h('bdi', {}, s.folder)), h('span', { class: 'gap' }), button('Change', 'secondary', pick))
         : button('Choose folder', 'primary wide', pick),
-      !s.folder && h('span', { class: 'hint' }, 'The one with your Git repository in it. I only look inside this folder.')),
+      !s.folder && h('span', { class: 'hint' }, 'Or drop it on me. It needs your Git repository in it, and I only look inside this folder.')),
     h('div', { class: 'field' },
       h('label', { class: 'label', htmlFor: 'key' }, 'Sarvam key'),
       saved, field,
@@ -250,7 +264,8 @@ function error(s: View<'error'>): Child[] {
 // ---- drawing -----------------------------------------------------------
 
 const MOOD: Record<UiState['view'], Mood> = {
-  hidden: 'away', setup: 'idle', nudge: 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
+  hidden: 'away', // or asleep, see below
+  setup: 'idle', nudge: 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
 };
 let afterMount: (() => void) | null = null;
 let current: UiState['view'] = 'hidden';
@@ -271,13 +286,18 @@ function render(s: UiState) {
   current = s.view;
   if (s.view === 'nudge') bird.temper(s.level);
   else if (s.view !== 'hidden') bird.temper(0); // Any other answer than "Not now" cheers it up.
-  bird.mood(MOOD[s.view]);
+  bird.mood(s.view === 'hidden' && nest.nap && nest.name !== null ? 'asleep' : MOOD[s.view]);
+  perch.dataset.nest = nest.name === null ? 'none' : s.view === 'hidden' && !nest.nap ? 'away' : 'here';
+  waiting = s.view === 'setup' && !s.folder;
+  if (s.view === 'nudge') bubble.dataset.level = String(s.level);
+  else if (s.view !== 'hidden') delete bubble.dataset.level;
   if (s.view !== 'nudge') bird.hush();
 
   if (s.view === 'hidden') {
     // The bubble keeps its content while it shrinks away.
     bubble.classList.add('leaving');
     bubble.inert = true;
+    frost();
     hitTest();
     return;
   }
@@ -296,8 +316,32 @@ function render(s: UiState) {
     if (s.standIn) bird.standIn(s.standIn.text, s.standIn.lang, s.line.length);
     else void bird.say(s.speech, s.line.length);
   }
+  frost();
   hitTest();
 }
+
+// ---- glass -------------------------------------------------------------
+
+let frostUntil = 0;
+let frostFrame = 0;
+
+/** Tells the frosted window where the bubble is, for as long as it may be moving. */
+function frost() {
+  if (!nest.glass) return;
+  frostUntil = performance.now() + 900;
+  cancelAnimationFrame(frostFrame);
+  let last = '';
+  const tick = () => {
+    const { x, y, width, height } = bubble.getBoundingClientRect();
+    const rect = bubble.hidden ? null : { x, y, width, height, opacity: Number(getComputedStyle(bubble).opacity) };
+    const key = JSON.stringify(rect);
+    if (key !== last) chirp.frost(rect);
+    last = key;
+    if (performance.now() < frostUntil) frostFrame = requestAnimationFrame(tick);
+  };
+  tick();
+}
+new ResizeObserver(frost).observe(bubble);
 
 function restart(el: HTMLElement, cls: string) {
   el.classList.remove('arriving', 'changing');
@@ -309,12 +353,14 @@ function restart(el: HTMLElement, cls: string) {
 
 let pointer: { x: number; y: number } | null = null;
 let interactive = false;
+/** No folder yet: the whole window listens, because a drag never reaches a window that lets clicks through. */
+let waiting = false;
 
 function hitTest(buttons = 0) {
   // Mid-drag (selecting text) the pointer may leave the bubble; keep the window solid until release.
   if (buttons && interactive) return;
   const el = pointer && document.elementFromPoint(pointer.x, pointer.y);
-  const on = current !== 'hidden' && !!el?.closest('#bubble, #bird svg');
+  const on = waiting || !!el?.closest(current === 'hidden' ? '#bird svg, .nest-front' : '#bubble, #bird svg, .nest-front');
   if (on !== interactive) chirp.setInteractive((interactive = on));
 }
 addEventListener('mousemove', (e) => { pointer = { x: e.clientX, y: e.clientY }; hitTest(e.buttons); });
@@ -325,5 +371,42 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && current !== 'hidden') chirp.send({ type: 'close' });
 });
 
+// ---- moving it along the edge, waking it, giving it a folder ------------
+
+let grab: { x: number; moved: boolean } | null = null;
+perch.addEventListener('mousedown', (e) => { if (e.button === 0) grab = { x: e.screenX, moved: false }; });
+addEventListener('mousemove', (e) => {
+  if (!grab || !e.buttons) return;
+  const dx = e.screenX - grab.x;
+  if (Math.abs(dx) > 4) grab.moved = true;
+  if (grab.moved) chirp.drag(dx);
+});
+addEventListener('mouseup', () => {
+  if (grab?.moved) chirp.drag(null);
+  else if (grab && current === 'hidden') chirp.send({ type: 'wake' });
+  grab = null;
+});
+
+const carrying = (on: boolean) => perch.classList.toggle('catch', on && waiting);
+addEventListener('dragover', (e) => {
+  e.preventDefault();
+  if (e.dataTransfer) e.dataTransfer.dropEffect = waiting ? 'link' : 'none';
+  carrying(true);
+});
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) carrying(false); });
+addEventListener('drop', (e) => {
+  e.preventDefault();
+  carrying(false);
+  const file = e.dataTransfer?.files[0];
+  if (waiting && file) chirp.dropFolder(file);
+});
+
+chirp.onNest((n) => {
+  nest = n;
+  document.documentElement.style.setProperty('--sink', `${n.sink}px`);
+  document.documentElement.style.setProperty('--radius', `${n.glass || 24}px`);
+  document.body.classList.toggle('glass', n.glass > 0);
+  document.getElementById('nest-name')!.textContent = n.name;
+});
 chirp.onState(render);
 chirp.ready();

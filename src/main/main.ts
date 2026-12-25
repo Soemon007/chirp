@@ -1,6 +1,7 @@
 import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, safeStorage, shell } from 'electron';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { stat } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { MockBrain, SarvamBrain } from '../core/brain';
 import { loadApiKey } from '../core/config';
 import { redactContext } from '../core/redact';
@@ -8,9 +9,10 @@ import { SarvamClient, SarvamError } from '../core/sarvam';
 import type { Brain } from '../shared/types';
 import { gitAvailable, isRepo } from '../watch/git';
 import { Nudger } from '../watch/nudger';
-import { parseAction } from './actions';
+import { parseAction, parseDrag, parseRect } from './actions';
 import { isAllowedUrl } from './compose';
 import { Controller } from './controller';
+import { readDockWidth } from './dock';
 import { Settings, type KeyVault } from './settings';
 import { ChirpTray } from './tray';
 import { Camera } from './picture';
@@ -39,7 +41,7 @@ function vault(): KeyVault | null {
   };
 }
 
-function start() {
+async function start() {
   const settings = new Settings(join(app.getPath('userData'), 'settings.json'), vault());
   const envKey = mock ? null : loadApiKey([app.getAppPath(), process.cwd()]);
   const apiKey = () => settings.key ?? envKey;
@@ -54,19 +56,23 @@ function start() {
     return cached.brain;
   };
 
-  const setup = () => ({ hasKey: mock || !!apiKey(), folder: settings.folder });
+  /** The preview only borrows a folder's name, so it is kept apart from the real setting. */
+  let pretendFolder: string | null = null;
+  const folder = () => (preview ? pretendFolder : settings.folder);
+  const setup = () => ({ hasKey: mock || !!apiKey(), folder: folder(), ...(preview ? { pretend: true } : {}) });
   const isSetUp = () => { const s = setup(); return s.hasKey && !!s.folder; };
 
-  const show = preview ? new Preview(() => settings.language, (n) => controller.onNudge(n, camera.file(join(__dirname, 'renderer', 'assets', 'sample.png')))) : null;
+  const show = preview ? new Preview(() => settings.language, (n) => controller.onNudge(n, camera.file(join(__dirname, 'renderer', 'assets', 'sample.png'))), () => controller.hide()) : null;
 
-  const perch = new PerchWindow();
+  const perch = new PerchWindow(settings.spot, await readDockWidth(), (spot) => { settings.spot = spot; });
+  const settle = () => { const f = folder(); perch.nest(f && (basename(f) || f), settings.nap); };
   const camera = new Camera(perch.win);
   let nudger: Nudger | null = null;
   let lastProblem: Error | null = null;
   let nudged = false;
 
   const controller = new Controller({
-    push: (s) => { perch.push(s); if (s.view === 'hidden') show?.dismissed(); },
+    push: (s) => { perch.push(s); if (s.view === 'hidden' && isSetUp()) show?.dismissed(); },
     brain,
     redact: redactContext,
     friendly,
@@ -97,10 +103,12 @@ function start() {
     editKey: () => controller.showSetup(),
     togglePause: () => { settings.paused = !settings.paused; watch(); },
     setLanguage: (language) => { settings.language = language; updateTray(); },
+    toggleNap: () => { settings.nap = !settings.nap; settle(); updateTray(); },
+    startOver: () => { show?.stop(); pretendFolder = null; settle(); controller.showSetup(); },
     toggleScreenshots: () => { settings.screenshots = !settings.screenshots; updateTray(); },
   });
-  const updateTray = () => show ? tray.preview(settings.language) :
-    tray.update({ folder: settings.folder, paused: settings.paused, language: settings.language, screenshots: settings.screenshots, problem: lastProblem && friendly(lastProblem) });
+  const updateTray = () => show ? tray.preview(settings.language, settings.nap) :
+    tray.update({ folder: settings.folder, paused: settings.paused, language: settings.language, screenshots: settings.screenshots, nap: settings.nap, problem: lastProblem && friendly(lastProblem) });
 
   /** (Re)starts the watcher from the current settings. */
   function watch() {
@@ -132,9 +140,27 @@ function start() {
   /** The user called: bring up a nudge, or hand the keyboard to the bubble that is already there. */
   function summon() {
     if (controller.state.view !== 'hidden') perch.focus();
-    else if (show) show.summon();
     else if (!isSetUp()) controller.showSetup();
+    else if (show) show.summon();
     else void controller.force();
+  }
+
+  /** Chosen in the dialog or dropped on the bird. */
+  async function giveFolder(path: string) {
+    if (show) {
+      pretendFolder = path;
+      settle();
+      controller.showSetup();
+      show.moveIn();
+      return;
+    }
+    if (!(await stat(path).then((s) => s.isDirectory(), () => false))) return controller.showSetup("That's a file. Give me the folder your project is in.");
+    if (!(await gitAvailable())) return controller.showSetup("I can't find Git on this computer. Install it from git-scm.com, then choose the folder again.");
+    if (!(await isRepo(path))) return controller.showSetup("That folder isn't a Git repository. Choose the one your project's commits are in.");
+    settings.folder = path;
+    watch();
+    settle();
+    controller.showSetup();
   }
 
   let picking = false;
@@ -148,13 +174,7 @@ function start() {
       };
       const inSetup = controller.state.view === 'setup';
       const { filePaths } = await (inSetup ? dialog.showOpenDialog(perch.win, options) : dialog.showOpenDialog(options));
-      const folder = filePaths[0];
-      if (!folder) return;
-      if (!(await gitAvailable())) return controller.showSetup("I can't find Git on this computer. Install it from git-scm.com, then choose the folder again.");
-      if (!(await isRepo(folder))) return controller.showSetup("That folder isn't a Git repository. Choose the one your project's commits are in.");
-      settings.folder = folder;
-      watch();
-      controller.showSetup();
+      if (filePaths[0]) await giveFolder(filePaths[0]);
     } finally {
       picking = false;
     }
@@ -163,10 +183,15 @@ function start() {
   const fromUs = (e: Electron.IpcMainEvent) => e.senderFrame !== null && e.senderFrame === perch.win.webContents.mainFrame;
   ipcMain.on('chirp:ready', (e) => { if (fromUs(e)) perch.sync(); });
   ipcMain.on('chirp:interactive', (e, on: unknown) => { if (fromUs(e)) perch.setInteractive(on === true); });
+  ipcMain.on('chirp:frost', (e, r: unknown) => { if (fromUs(e)) perch.frost(parseRect(r)); });
+  ipcMain.on('chirp:drag', (e, dx: unknown) => { if (fromUs(e)) perch.drag(parseDrag(dx)); });
   ipcMain.on('chirp:action', (e, raw: unknown) => {
     const action = fromUs(e) ? parseAction(raw) : null;
     if (!action) return;
     if (action.type === 'pick-folder') void pickFolder();
+    else if (action.type === 'drop-folder') void giveFolder(action.path);
+    else if (action.type === 'sample-folder') { if (show) void giveFolder('tidepool'); }
+    else if (action.type === 'wake') summon();
     else if (action.type === 'save-key') {
       if (!action.key || /\s/.test(action.key)) return controller.showSetup("That doesn't look like a key. Copy it again from the Sarvam dashboard.");
       settings.key = action.key;
@@ -191,9 +216,10 @@ function start() {
 
   if (show) {
     updateTray();
-    show.start();
+    controller.showSetup();
     return;
   }
+  settle();
   watch();
   if (!isSetUp()) controller.showSetup();
 }

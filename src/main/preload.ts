@@ -1,10 +1,14 @@
-import { contextBridge, ipcRenderer } from 'electron';
-import type { ChirpApi, UiState } from '../shared/ipc';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { ChirpApi, NestView, UiState } from '../shared/ipc';
 
 const api: ChirpApi = {
   onState: (cb) => { ipcRenderer.on('chirp:state', (_e, s: UiState) => cb(s)); },
+  onNest: (cb) => { ipcRenderer.on('chirp:nest', (_e, n: NestView) => cb(n)); },
   send: (a) => ipcRenderer.send('chirp:action', a),
+  dropFolder: (file) => ipcRenderer.send('chirp:action', { type: 'drop-folder', path: webUtils.getPathForFile(file) }),
   setInteractive: (on) => ipcRenderer.send('chirp:interactive', on),
+  frost: (r) => ipcRenderer.send('chirp:frost', r),
+  drag: (dx) => ipcRenderer.send('chirp:drag', dx),
   ready: () => ipcRenderer.send('chirp:ready'),
 };
 contextBridge.exposeInMainWorld('chirp', api);

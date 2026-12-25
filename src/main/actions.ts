@@ -1,4 +1,4 @@
-import type { UiAction } from '../shared/ipc';
+import type { GlassRect, UiAction } from '../shared/ipc';
 import type { Platform } from '../shared/types';
 
 const MAX_TEXT = 10_000;
@@ -20,6 +20,10 @@ export function parseAction(raw: unknown): UiAction | null {
       return a.what === 'text' || a.what === 'picture' ? { type: 'copy', what: a.what } : null;
     case 'picture-pick':
       return typeof a.id === 'string' && a.id.length <= 200 ? { type: 'picture-pick', id: a.id } : null;
+    case 'drop-folder':
+      return typeof a.path === 'string' && a.path && a.path.length <= 4096 ? { type: 'drop-folder', path: a.path } : null;
+    case 'sample-folder':
+    case 'wake':
     case 'picture-list':
     case 'picture-cancel':
     case 'picture-remove':
@@ -32,3 +36,12 @@ export function parseAction(raw: unknown): UiAction | null {
       return null;
   }
 }
+
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 20_000;
+
+export function parseRect(raw: unknown): GlassRect | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { x, y, width, height, opacity } = raw as Record<string, unknown>;
+  return num(x) && num(y) && num(width) && num(height) && num(opacity) ? { x, y, width, height, opacity } : null;
+}
+export const parseDrag = (raw: unknown): number | null => (num(raw) ? raw : null);
