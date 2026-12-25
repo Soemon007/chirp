@@ -31,12 +31,12 @@ git('init', '-q');
 git('config', 'user.name', 'Smoke Test');
 git('config', 'user.email', 'smoke@example.com');
 commit('Start');
-writeFileSync(join(data, 'settings.json'), JSON.stringify({ folder: repo }));
+writeFileSync(join(data, 'settings.json'), JSON.stringify({ folder: repo, replay: true }));
 
 const root = process.platform === 'linux' && process.getuid() === 0;
 const electron = createRequire(import.meta.url)('electron');
 const app = spawn(electron, ['.', '--mock', `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, ...(root ? ['--no-sandbox'] : [])],
-  { stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: '' } });
+  { stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: '', CHIRP_CLIPS: join(work, 'clips') } });
 
 /** The whole desktop as Windows shows it, taskbar included. */
 function desktop(name) {
@@ -125,6 +125,8 @@ try {
   console.log(`Question: ${question}`);
   if (!question.startsWith('"Poll every minute" hata diya')) throw new Error('That is not about the undone work');
   await picture('4-question');
+  const plays = (what) => until(what, () => run(`(() => { const v = document.querySelector('.clip video'); return v?.readyState >= 2 && v.duration > 1 && v.duration; })()`));
+  console.log(`Clip next to the question: ${(await plays('the clip')).toFixed(1)} s`);
   await click('Type');
   await run(`(() => { const a = document.getElementById('answer'); a.value = 'Polling ne battery kha li.'; a.oninput(); })()`);
   await click('Save');
@@ -133,6 +135,13 @@ try {
   await view('draft');
   await picture('5-from-the-diary');
   if (!(await run(`document.getElementById('post').value`)).includes('Polling ne battery kha li.')) throw new Error('The answer is not in the draft');
+  await plays('the clip next to the draft');
+  await run(`chirp.send({ type: 'open-diary' })`);
+  await view('diary');
+  await click('Make a short');
+  await until('the short', () => run(`document.getElementById('bubble').dataset.view === 'short'`), 180_000);
+  console.log(`Short: ${(await plays('the short')).toFixed(1)} s`);
+  await picture('6-short');
   if (git('status', '--porcelain').toString()) throw new Error('Chirp left something in the project');
   console.log('Smoke test passed');
 } finally {

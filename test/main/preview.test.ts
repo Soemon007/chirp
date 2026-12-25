@@ -49,7 +49,7 @@ it('keeps every sample labelled and within the limit, and uses the user\'s own w
   const story = await settle(brain.draft(p.recentWork()));
   p.next();
   expect(questions[0]!.line).toBe('2 hours, one file. What broke?');
-  const entry = (answer: string): DiaryEntry => ({ id: '1', at: '', kind: 'struggle', evidence: '', question: '', answer, commit: null, postedAt: null });
+  const entry = (answer: string): DiaryEntry => ({ id: '1', at: '', kind: 'struggle', evidence: '', question: '', answer, commit: null, postedAt: null, clip: null });
   const sample = await settle(brain.transcribe());
   expect((await settle(brain.draft(p.recentWork(), [entry(sample)]))).posts).toEqual(story.posts);
   const own = await settle(brain.draft(p.recentWork(), [entry('I forgot to restart the server.')]));

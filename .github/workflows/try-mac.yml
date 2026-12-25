@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
-      - run: npm install --no-save --ignore-scripts vitest typescript >/dev/null 2>&1; npx vitest run test/main/badge.test.ts
+      - run: npm install --no-save --ignore-scripts vitest typescript >/dev/null 2>&1; npx vitest run test/main/badge.test.ts test/main/reel.test.ts
       - uses: actions/download-artifact@v4
         with: { name: app }
       - run: |
@@ -40,7 +40,7 @@ jobs:
           killall Dock cfprefsd || true
           mkdir -p ~/Desktop/qrd_bench ~/Desktop/prism; git init -q ~/Desktop/qrd_bench; echo hi > ~/Desktop/qrd_bench/README.md
           defaults write com.apple.finder CreateDesktop false; killall Finder; sleep 1
-          sleep 4; open "Chirp Preview.app" --args --remote-debugging-port=9333
+          sleep 4; open -a TextEdit README.md; sleep 3; ("Chirp Preview.app/Contents/MacOS/Chirp Preview" --remote-debugging-port=9333 > app.log 2>&1 &)
           cat > t.mjs <<'X'
           import {execSync} from 'node:child_process';
           const sleep=ms=>new Promise(r=>setTimeout(r,ms));let t;
@@ -54,20 +54,18 @@ jobs:
           const shot=n=>{try{execSync(`screencapture -x -t jpg ${n}.jpg`,{timeout:15000});console.log(execSync(`ls -la ${n}.jpg; sips -g pixelWidth -g pixelHeight ${n}.jpg | tail -2`).toString())}catch(e){console.log('shot failed',e.message);return}console.log(`IMG ${n} `+execSync(`base64 -i ${n}.jpg`,{maxBuffer:1e8}).toString().replace(/\s/g,'').replace(/.{4000}/g,`$&\nIMG ${n} `))};
           const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
           const pane=v=>ev(`(()=>{let e=document.adoptedStyleSheets[0]||new CSSStyleSheet();e.replaceSync('.glass{--pane:${v} !important}');document.adoptedStyleSheets=[e]})()`);
-          await sleep(2000);
-          const L=["Commit message: final_final_v3. LinkedIn ko kya bataun?", "Bug 3 ghante ka tha, fix ek comma ka. Yeh toh post banta hai!", "Git push ho gaya. Ab thoda self-promotion bhi push kar do.", "Production mein chal raha hai aur kisi ko pata nahi? Post karo!", "localhost pe famous hone se kuch nahi hota. Post kar do!"],P="Do ghante timezone se lada. Bug mera nahi, phone ka tha.\n\nTide alerts ab harbour ke time pe aate hain. Samundar IST nahi dekhta.\n\n@SarvamAI @SarvamForDevs #SarvamYearEndHackathon";
-          const shot2=n=>{execSync(`screencapture -x -R540,${70},484,${698} -t jpg ${n}.jpg`,{timeout:15000});console.log('took',n)};
-          const until=async v=>{for(let k=0;k<120;k++){if(await ev(`document.getElementById('bubble').dataset.view==='${v}'&&!document.getElementById('bubble').hidden&&!document.getElementById('bubble').classList.contains('leaving')`))return;await sleep(120)}console.log('TIMEOUT',v)};
-          const look=n=>ev(`document.documentElement.dataset.look='${n}'`);
-          const nap=async n=>{await look(n);await sleep(1900);await ev(`document.getElementById('bird').classList.remove('peek');document.getAnimations().filter(a=>a.animationName==='zzz').forEach(a=>{a.pause();a.currentTime=(a.effect.getTiming().delay||0)+1900})`);await sleep(150);console.log(n,await ev(`document.getElementById('bird').dataset.mood+document.getElementById('bird').className`));shot2('s'+n)};
-          await ev(`(()=>{const z=new CSSStyleSheet();z.replaceSync('#bird[data-mood=asleep] + .zzz text{animation:none !important;opacity:1 !important}#bird[data-mood=asleep] + .zzz{opacity:1 !important}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,z]})()`);console.log('reduced',await ev(`matchMedia('(prefers-reduced-motion: reduce)').matches`));
-          await click('Use a sample');
-          await until('ask');await sleep(1500);shot2('w1');await click('Type');await sleep(400);await ev(`(()=>{const a=document.getElementById('answer');a.value='Do ghante timezone se lada.';a.oninput()})()`);await sleep(200);await click('Save');await until('saved');await sleep(1100);shot2('w2');await click('Later');await sleep(2500);shot2('w3');
-          for(const v of ['ask','ask','nudge','nudge','nudge']){await until(v);await sleep(600);await click('Not now');await sleep(700)}
-          await until('nudge');await sleep(2500);shot2('w4');
-          await ev(`chirp.send({type:'open-diary'})`);await until('diary');await sleep(1100);shot2('l1');await click('Write a post');await until('draft');await sleep(1200);
-          await ev(`(()=>{const a=document.getElementById('post');a.value=${JSON.stringify(P)};a.dispatchEvent(new Event('input',{bubbles:true}));a.oninput?.()})()`);await sleep(900);shot2('w5');
-          execSync('defaults write -g AppleInterfaceStyle Dark; osascript -e \'tell app "System Events" to tell appearance preferences to set dark mode to true\' || true');await sleep(2500);shot2('l2');
+          const S=n=>{execSync(`screencapture -x -t jpg ${n}.jpg`,{timeout:15000});console.log('took',n)};
+          const until=async(v,ms=15000)=>{for(let k=0;k<ms/120;k++){if(await ev(`document.getElementById('bubble').dataset.view==='${v}'&&!document.getElementById('bubble').hidden&&!document.getElementById('bubble').classList.contains('leaving')`))return;await sleep(120)}console.log('TIMEOUT',v,await ev(`document.getElementById('bubble').innerText`))};
+          await sleep(1500);await click('Use a sample');await sleep(1200);S('w1');await click('Turn on instant replay');await sleep(3000);S('w2');
+          console.log('view',await ev(`document.getElementById('bubble').innerText`),'dot',await ev(`document.getElementById('dot').dataset.replay`));
+          console.log(execSync('ps -Ao %cpu,rss,command | grep -i "[C]hirp Preview" | cut -c1-150').toString());
+          await sleep(6000);await ev(`chirp.send({type:'close'})`);
+          await until('ask');await sleep(1500);S('w3');await click('Type');await sleep(400);await ev(`(()=>{const a=document.getElementById('answer');a.value='Do ghante timezone se lada. Bug mera nahi, phone ka tha.';a.oninput()})()`);await click('Save');await until('saved');await click('Later');
+          await until('ask');await sleep(900);await click('Not now');await sleep(800);
+          console.log(execSync('osascript -e \'tell application "System Events" to keystroke "r" using {command down, option down}\' 2>&1 || true').toString());await sleep(1500);S('w4');console.log('after shortcut',await ev(`document.getElementById('bubble').innerText`));await ev(`chirp.send({type:'close'})`);await sleep(500);
+          await ev(`chirp.send({type:'open-diary'})`);await sleep(1200);S('l1');const t0=Date.now();await click('Make a short');await until('short',90000);console.log('film s',(Date.now()-t0)/1000);await sleep(1300);S('l2');
+          await click('Write a post');await until('draft');await sleep(1200);S('w5');
+          console.log(execSync('ls -laR ~/Movies/Chirp || true; cat app.log | head -40').toString());
           execSync('pkill -f "MacOS/Chirp Preview" || true');process.exit();
           X
           node t.mjs || true; for f in l1 l2 w1 w2 w3 w4 w5; do base64 -i $f.jpg | tr -d '\n' | fold -w 3000 | sed "s/^/IMG $f /"; echo; sleep 1; done; true

@@ -12,6 +12,8 @@ const ctx: ActivityContext = {
 };
 const nudge: Nudge = { ctx, line: 'Nice.', speech: null, level: 0 };
 const drafts: Drafts = { posts: { hinglish: { x: 'chhota', linkedin: 'lamba' }, english: { x: 'short', linkedin: 'long' } }, sourceCommits: ['bbb'] };
+const CLIP = { file: '/clips/a.mp4', poster: 'p', seconds: 30 };
+const SHORT = { file: '/clips/short.mp4', poster: 's', seconds: 28 };
 const tick = () => vi.advanceTimersByTimeAsync(0);
 
 function make() {
@@ -44,6 +46,8 @@ function make() {
     postPicture: () => null,
     names: () => ['demo'],
     setup: () => ({ hasKey: true, folder: 'f' }),
+    binClip: vi.fn(),
+    film: vi.fn(async (_p: (part: number) => void) => ({ clip: SHORT, moments: 2 })),
   };
   return { c: new Controller(deps), calls, log, states, deps, diary, transcribe, given };
 }
@@ -64,7 +68,7 @@ describe('Controller', () => {
     c.handle({ type: 'open', platform: 'x', text: 'edited' });
     await tick();
     expect(log).toEqual(['copy edited', 'open https://x.com/intent/tweet?text=edited']);
-    expect(c.state).toEqual({ view: 'opened', platform: 'x', hasPicture: false, clipboard: 'text' });
+    expect(c.state).toEqual({ view: 'opened', platform: 'x', hasPicture: false, clipboard: 'text', clip: null });
     await vi.advanceTimersByTimeAsync(20_000);
     expect(c.state.view).toBe('hidden');
   });
@@ -141,7 +145,7 @@ describe('Controller', () => {
     c.handle({ type: 'open', platform: 'linkedin', text });
     await tick();
     expect(log).toEqual([`copy ${text}`, 'open https://www.linkedin.com/feed/?shareActive=true']);
-    expect(c.state).toEqual({ view: 'opened', platform: 'linkedin', pasteNeeded: true, hasPicture: false, clipboard: 'text' });
+    expect(c.state).toEqual({ view: 'opened', platform: 'linkedin', pasteNeeded: true, hasPicture: false, clipboard: 'text', clip: null });
   });
 
   async function withPicture(platform: 'x' | 'linkedin') {
@@ -295,5 +299,76 @@ describe('the diary', () => {
     expect(c.state).toMatchObject({ view: 'diary', waiting: 2, entries: [{ answer: 'two' }, { answer: 'one' }] });
     c.handle({ type: 'forget', id: diary.all()[0]!.id });
     expect(c.state).toMatchObject({ entries: [{ answer: 'two' }] });
+  });
+});
+
+describe('clips', () => {
+  const asked: Question = { moment: { kind: 'struggle', file: 'a.ts', minutes: 90, subject: 'Fix', commit: 'aaa' }, line: 'Kya hua?', speech: null, clip: CLIP };
+
+  it('keeps the clip next to the answer and offers it with the post', async () => {
+    const { c, calls, diary } = make();
+    c.onQuestion(asked);
+    expect(c.state).toMatchObject({ view: 'ask', clip: CLIP });
+    c.handle({ type: 'answer', text: 'Timezone.' });
+    expect(diary.all()).toMatchObject([{ answer: 'Timezone.', clip: CLIP }]);
+    c.handle({ type: 'write-post' });
+    await tick();
+    calls[0]!.resolve(drafts);
+    await tick();
+    expect(c.state).toMatchObject({ view: 'draft', clip: CLIP });
+    c.handle({ type: 'clip-remove' });
+    expect(c.state).toMatchObject({ view: 'draft', clip: null });
+  });
+
+  it('keeps the clip of a question nobody answered, without counting it as a story', () => {
+    const { c, diary } = make();
+    c.onQuestion(asked);
+    c.handle({ type: 'not-now' });
+    expect(diary.all()).toMatchObject([{ answer: '', clip: CLIP }]);
+    expect(diary.waiting()).toEqual([]);
+    c.showDiary();
+    expect(c.state).toMatchObject({ view: 'diary', clips: 1 });
+    expect(diary.all()).toHaveLength(1);
+  });
+
+  it('writes nothing for an unanswered question without a clip', () => {
+    const { c, diary } = make();
+    c.onQuestion({ ...asked, clip: null });
+    c.handle({ type: 'not-now' });
+    expect(diary.all()).toEqual([]);
+  });
+
+  it('throws a clip away from the question or with its entry', () => {
+    const { c, diary, deps } = make();
+    c.onQuestion(asked);
+    c.handle({ type: 'clip-remove' });
+    expect(deps.binClip).toHaveBeenCalledWith(CLIP);
+    expect(c.state).toMatchObject({ view: 'ask', clip: null });
+    c.handle({ type: 'not-now' });
+    expect(diary.all()).toEqual([]);
+    c.onQuestion(asked);
+    c.handle({ type: 'answer', text: 'x' });
+    c.showDiary();
+    c.handle({ type: 'forget', id: diary.all()[0]!.id });
+    expect(deps.binClip).toHaveBeenCalledTimes(2);
+  });
+
+  it('cuts one short at a time, shows how far it is, and takes it into the post', async () => {
+    const { c, deps, states, calls } = make();
+    let done!: (r: { clip: typeof SHORT; moments: number }) => void;
+    deps.film.mockImplementation((p) => { p(0.5); return new Promise((r) => { done = r; }); });
+    c.handle({ type: 'make-short' });
+    c.handle({ type: 'make-short' });
+    expect(deps.film).toHaveBeenCalledTimes(1);
+    expect(states).toContainEqual({ view: 'filming', part: 0.5 });
+    c.handle({ type: 'close' });
+    done({ clip: SHORT, moments: 3 });
+    await tick();
+    expect(c.state).toEqual({ view: 'short', clip: SHORT, moments: 3 });
+    c.handle({ type: 'write-post' });
+    await tick();
+    calls[0]!.resolve(drafts);
+    await tick();
+    expect(c.state).toMatchObject({ view: 'draft', clip: SHORT });
   });
 });

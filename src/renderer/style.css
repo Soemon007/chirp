@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --ink: #171c30;
   --muted: #4a5069;
   --night: #1f2742; --night-lit: #36426d; --on-night: #fff;
@@ -20,16 +20,6 @@
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   font: 15px/1.45 -apple-system, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #f4f5fa; --muted: #b9bfd3; --accent: #b4c4ff;
-    --line: rgb(255 255 255 / 0.18); --wash: rgb(255 255 255 / 0.1); --field: rgb(0 0 0 / 0.24); --raised: rgb(255 255 255 / 0.2);
-    --off: rgb(255 255 255 / 0.12); --chilli: #ffa58c;
-    --night: #f7aa2c; --night-lit: #ffc65e; --on-night: #1b2138;
-    --sheet: #232a43; --cool: #2d3658; --warm: #3a3442; --edge: rgb(255 255 255 / 0.2);
-    --ridge: #4b5784; --ridge-lit: #8696cf;
-  }
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
@@ -170,10 +160,6 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 /* It heats up as the penguin loses patience. */
 #bubble[data-level="2"] { --cap: #ff9440; --cap-dark: #e8701c; --warm: #ffe2cc; }
 #bubble[data-level="3"] { --cap: #f2502c; --cap-dark: #c9331a; --warm: #ffd5ca; }
-@media (prefers-color-scheme: dark) {
-  #bubble[data-level="2"] { --warm: #4a3440; }
-  #bubble[data-level="3"] { --warm: #5a2f3a; }
-}
 /* The shards snap on one after the other. */
 .arriving .shape :is(.shard-corner, .ridge-dark, .ridge-lit, .spike, .spike-dark) { animation: snap 0.4s var(--spring) 0.42s backwards; }
 .arriving .shape :is(.ridge-dark, .ridge-lit) { animation-delay: 0.5s; }
@@ -306,6 +292,28 @@ details p { margin-top: 4px; color: var(--muted); }
 .answer { font-size: 15.5px; margin-top: 1px; overflow-wrap: anywhere; user-select: text; }
 .link.quiet { color: var(--muted); font-weight: 500; }
 .link[data-sure] { color: var(--chilli); font-weight: 600; }
+
+/* ---- clips ---- */
+#dot { position: absolute; left: 2px; top: 7px; width: 34px; height: 34px; padding: 0; }
+#dot::before { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: #ff2d2d; box-shadow: 0 0 0 2.5px #fff; }
+#dot[data-replay="on"]::before { animation: rec 2.4s ease-in-out infinite; }
+#dot[data-replay="paused"]::before { border-radius: 1px; background: linear-gradient(90deg, #fff 36%, transparent 36% 64%, #fff 64%); box-shadow: none; }
+#dot[data-replay="saved"]::before { background: #2fbf71; animation: kept 0.5s var(--spring); }
+#dot:not([hidden]) { display: block; }
+.nest-front:has(#dot:not([hidden])) { padding: 0 34px; }
+@keyframes rec { 50% { background: #b3150f; } }
+@keyframes kept { from { transform: scale(2); } }
+.clip { flex: none; width: 104px; border: 1.5px solid var(--line); border-radius: 3px; overflow: hidden; cursor: grab; background: var(--ridge); }
+.clip video { display: block; width: 100%; max-height: 68px; object-fit: cover; }
+.picture.big .clip video { max-height: 210px; object-fit: contain; }
+.clip.upright { width: auto; align-self: center; margin-top: 12px; }
+.clip.upright video { height: 48vh; max-height: 350px; width: auto; }
+.picture.big .clip { width: 100%; }
+#bubble[data-view="ask"] .picture { margin: -4px 0 14px; }
+.offer { margin-top: 14px; padding: 12px 14px; background: var(--warm); clip-path: polygon(0 5px, 99% 0, 100% 97%, 1% 100%); display: grid; gap: 9px; justify-items: start; font-size: 14px; }
+progress { appearance: none; width: 100%; height: 9px; margin: 14px 0 8px; }
+progress::-webkit-progress-bar { background: var(--wash); border-radius: 3px; }
+progress::-webkit-progress-value { background: var(--amber); border-radius: 3px; }
 
 /* ---- drafting ---- */
 .scribble { display: grid; gap: 11px; padding: 14px 0 8px; }

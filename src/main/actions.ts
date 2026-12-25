@@ -29,8 +29,16 @@ export function parseAction(raw: unknown): UiAction | null {
       return a.what === 'text' || a.what === 'picture' ? { type: 'copy', what: a.what } : null;
     case 'picture-pick':
       return typeof a.id === 'string' && a.id.length <= 200 ? { type: 'picture-pick', id: a.id } : null;
+    case 'clip-show':
+    case 'clip-drag':
+      return typeof a.file === 'string' && a.file && a.file.length <= 4096 ? { type: a.type, file: a.file } : null;
     case 'drop-folder':
       return typeof a.path === 'string' && a.path && a.path.length <= 4096 ? { type: 'drop-folder', path: a.path } : null;
+    case 'replay-pause':
+    case 'replay-on':
+    case 'open-privacy':
+    case 'clip-remove':
+    case 'make-short':
     case 'hear-again':
     case 'typing':
     case 'write-post':

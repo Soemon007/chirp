@@ -23,7 +23,7 @@ export class PerchWindow {
   readonly win: BrowserWindow;
   private hideTimer: NodeJS.Timeout | undefined;
   private state: UiState = { view: 'hidden' };
-  private nestView: NestView = { name: null, nap: false, sink: 0 };
+  private nestView: NestView = { name: null, nap: false, sink: 0, replay: 'off' };
   private dragFrom: number | null = null;
 
   /** `spot` is where the penguin stands, from 0 (left) to 1 (right); null until the user has moved it. */
@@ -76,6 +76,11 @@ export class PerchWindow {
     if (this.resting && !this.win.isVisible()) this.appear();
     if (!this.resting && this.state.view === 'hidden') this.disappear();
     this.sync();
+  }
+
+  replay(replay: NestView['replay']) {
+    this.nestView = { ...this.nestView, replay };
+    this.win.webContents.send('chirp:nest', this.nestView);
   }
 
   push(state: UiState) {

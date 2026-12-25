@@ -1,10 +1,12 @@
 # Chirp
 
-**AI can write your post. It can't remember your 2 AM mistake. Chirp does.**
+**AI can write your post. Chirp remembers your 2 AM mistake, and has the footage.**
 
 Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When something happens that only you can explain, it wakes up and asks one question: *"2 ghante, ek file. Kya toot gaya tha?"* You answer out loud, in Hindi, English or both, and go back to work. Your answer goes into a build diary.
 
-When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself. Put it off, and the penguin gets pushier.
+When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself.
+
+Turn on the instant replay and it also keeps clips of those moments, next to what you said about them, and cuts them into a short video. Put posting off, and the penguin gets pushier.
 
 Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
@@ -28,6 +30,7 @@ npm start
 Chirp asks for your project folder and your Sarvam key. After that, just work. Chirp speaks up when there is something to ask about.
 
 - **Click the penguin**, or press **Ctrl+Shift+Y** (Cmd+Shift+Y on a Mac), to tell it something yourself.
+- **Turn on the instant replay** in the setup bubble or the tray menu. Then press **Ctrl+Alt+R** (Cmd+Option+R on a Mac) when something happens, to save the last 30 seconds of your screen.
 - Right-click the tray icon to open the diary, write a post now, change the folder, key or language (Hinglish or English), turn screenshots off, pause, or quit. Windows may keep the icon behind the `^` arrow.
 - `npm run demo` tries the app without a key. Drafts are marked `[sample]`.
 - `npm start -- --no-cooldown` drops the waiting times. Normally Chirp leaves 30 minutes between questions and two hours before it suggests a post.
@@ -42,6 +45,17 @@ Chirp asks for your project folder and your Sarvam key. After that, just work. C
 | You click the penguin | "Kya hua? Bolo, diary mein likh doon." |
 
 It asks once and lets it go if you click **Not now**. It can't see a decision in your head, which is what clicking the penguin is for. Time counts only while you keep saving the file; a break of more than 15 minutes is left out.
+
+## Clips and shorts
+
+You never know that a moment is good until it is over, so there is no record button. While the replay is on, Chirp keeps the last 30 seconds of your main screen in memory and forgets everything older. A clip is saved when you press the shortcut, and whenever Chirp spots one of the moments in the table above. It has no sound.
+
+- The red dot on the penguin's folder means the replay is on. Click it to pause. It also stops while your screen is locked.
+- Each clip sits next to your answer in the diary. When you write a post, Chirp offers the latest matching one. Drag it from the bubble into the post.
+- **Make a short**, in the diary or the tray menu, picks up to five clips and cuts them into an upright video of about half a minute. Your screen runs in fast-forward under your own words, and the last clip ends at normal speed. The captions are only ever cut, never rewritten.
+- Clips are ordinary MP4 files in `Movies/Chirp` or `Videos/Chirp`. Chirp stops adding its own after 60; the shortcut always works.
+
+On a Mac, allow Chirp under System Settings, Privacy & Security, Screen & System Audio Recording, then quit and reopen it.
 
 ## See it on a Mac
 
@@ -108,6 +122,8 @@ Chirp reacts to work instead of a timer. If a commit has nothing to ask about, P
 
 **Your screen.** When the penguin suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the tray menu.
 
+**Your clips.** The instant replay is off until you turn it on. Clips stay on your computer: they are never sent to Sarvam and nothing is uploaded. They show whatever was on your screen, which can include keys and private messages, so watch a clip or short to the end before you post it. Deleting a diary entry moves its clip to the bin.
+
 **Your key** is encrypted with your system's own storage. You can put it in a `.env` file instead; copy `.env.example` to start.
 
 Chirp has no server and never posts for you.
@@ -119,6 +135,7 @@ Chirp has no server and never posts for you.
 - LinkedIn's prefill link is undocumented. Chirp always copies the draft too, so you can paste it.
 - An answer can be 29 seconds long. **Say more** adds another.
 - Chirp only knows how long you spent on a file since it was started.
+- Clips show your main screen only.
 - Chirp watches one folder at a time, and it has to be a Git repository.
 
 ## Code
@@ -129,5 +146,6 @@ Chirp has no server and never posts for you.
 | `src/core` | Sarvam calls, prompts, secret filtering |
 | `src/main` | Electron app: tray, window, settings, diary, opening the compose page |
 | `src/renderer` | The penguin and its bubble |
+| `src/studio` | A hidden window that keeps the last 30 seconds of the screen and cuts the short, with [Mediabunny](https://mediabunny.dev) |
 
-`npm test` runs the tests. `npm run smoke` starts the real app in sample mode, commits to a throwaway repo, answers a question and follows it to the draft; GitHub runs it on Windows after every push. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
+`npm test` runs the tests. `npm run smoke` starts the real app in sample mode, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it on Windows after every push. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
