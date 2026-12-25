@@ -37,7 +37,7 @@ export interface ControllerDeps {
   /** Project words that are easy to mishear. */
   names(moment: Moment): string[];
   /** Used for the setup view. */
-  setup(): { hasKey: boolean; folder: string | null; pretend?: boolean; offerReplay?: boolean };
+  setup(): { hasKey: boolean; folder: string | null; pretend?: boolean; offerReplay?: boolean; sample?: boolean };
   /** Moves a clip to the bin. */
   binClip(clip: Clip): void;
   /** Cuts the diary's clips into one short. `progress` counts from 0 to 1. */
@@ -195,9 +195,12 @@ export class Controller {
     }
   }
 
-  showSetup(error?: string) {
-    this.show({ view: 'setup', ...this.deps.setup(), ...(error ? { error } : {}) });
+  /** `change`: ask for another folder although there is one. */
+  showSetup(error?: string, change = false) {
+    this.show({ view: 'setup', ...this.deps.setup(), ...(error ? { error } : {}), ...(change ? { change } : {}) });
   }
+
+  showTour(view: 'welcome' | 'tour') { this.show({ view }); }
 
   showError(error: unknown, retry?: () => void) {
     if (this.deps.isKeyProblem(error)) return this.showSetup(this.deps.friendly(error));
@@ -220,7 +223,7 @@ export class Controller {
   }
 
   /** Folders, the key and waking the penguin need Electron, so main handles those. */
-  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' | 'replay-pause' | 'replay-on' | 'open-privacy' | 'clip-show' | 'clip-drag' }>): void {
+  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' | 'replay-pause' | 'replay-on' | 'open-privacy' | 'clip-show' | 'clip-drag' | 'tour-start' | 'tour-end' | 'sample-mode' | 'get-key' | 'open-settings' }>): void {
     switch (a.type) {
       case 'answer':
         if (this.state.view === 'ask') this.answer(a.text);

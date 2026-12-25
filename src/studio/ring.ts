@@ -6,7 +6,7 @@ export interface Cut { key: boolean; /** Seconds from the start of the clip. */ 
 export class Ring {
   private chunks: Chunk[] = [];
 
-  constructor(private readonly keepMs: number) {}
+  constructor(public keepMs: number) {}
 
   push(c: Chunk) {
     this.chunks.push(c);

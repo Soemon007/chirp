@@ -1,0 +1,57 @@
+import { app, BrowserWindow, ipcMain } from 'electron';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
+
+const PLAIN = ['folder', 'tour', 'clips', 'reset', 'reset-spot', 'get-key'] as const;
+
+export function parseSettingsAction(raw: unknown): SettingsAction | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const a = raw as Record<string, unknown>;
+  // The values themselves are checked by cleanPrefs.
+  if (a.type === 'prefs') return typeof a.prefs === 'object' && a.prefs !== null ? { type: 'prefs', prefs: a.prefs } : null;
+  if (a.type === 'key') return typeof a.key === 'string' && a.key.length <= 500 ? { type: 'key', key: a.key.trim() } : null;
+  if (a.type === 'login') return { type: 'login', on: a.on === true };
+  const plain = PLAIN.find((t) => t === a.type);
+  return plain ? { type: plain } : null;
+}
+
+/** An ordinary window, so that the keyboard, zoom and screen readers work the way people are used to. */
+export class SettingsWindow {
+  private win: BrowserWindow | null = null;
+
+  constructor(private readonly view: () => SettingsView, act: (a: SettingsAction) => void) {
+    ipcMain.on('settings:action', (e, raw: unknown) => {
+      if (!this.win || e.senderFrame !== this.win.webContents.mainFrame) return;
+      if ((raw as { type?: unknown } | null)?.type === 'ready') return this.refresh();
+      const action = parseSettingsAction(raw);
+      if (action) act(action);
+    });
+  }
+
+  open() {
+    if (!this.win) {
+      const win = (this.win = new BrowserWindow({
+        width: 640, height: 720, minWidth: 460, minHeight: 420, show: false, title: 'Chirp settings', backgroundColor: '#fbfaf7',
+        fullscreenable: false, icon: join(__dirname, 'renderer', 'assets', 'folder.png'),
+        webPreferences: { preload: join(__dirname, 'settings-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false },
+      }));
+      win.setMenuBarVisibility(false);
+      win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      win.webContents.on('will-navigate', (e) => e.preventDefault());
+      win.on('closed', () => { this.win = null; });
+      win.once('ready-to-show', () => this.front());
+      void win.loadURL(pathToFileURL(join(__dirname, 'settings', 'settings.html')).href);
+    } else this.front();
+  }
+
+  refresh() { this.win?.webContents.send('settings:view', this.view()); }
+
+  close() { this.win?.close(); }
+
+  private front() {
+    if (process.platform === 'darwin') app.focus({ steal: true }); // Chirp has no Dock icon to bring it forward.
+    this.win?.show();
+    this.win?.focus();
+  }
+}

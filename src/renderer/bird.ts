@@ -8,6 +8,8 @@ export class Bird {
   private audio: HTMLAudioElement | null = null;
   private frame = 0;
   private run = 0;
+  calm = false;
+  volume = 1;
 
   constructor(private readonly host: HTMLElement) {
     host.innerHTML = PENGUIN;
@@ -32,6 +34,7 @@ export class Bird {
     if (!clip) return this.chatter(run, Math.min(2200, 400 + chars * 28));
 
     const audio = (this.audio = new Audio(`data:${clip.mimeType};base64,${clip.base64}`));
+    audio.volume = this.volume;
     audio.onended = () => { if (run === this.run) this.hush(); };
     // Decode a second copy only to read its loudness; playback never depends on it.
     const envelope = await loudness(clip.base64).catch(() => null);
@@ -56,7 +59,7 @@ export class Bird {
       const voices = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-') === lang);
       const voice = voices.find((v) => /premium|enhanced/i.test(v.name)) ?? voices[0];
       if (!voice) return this.chatter(run, Math.min(2200, 400 + chars * 28));
-      const u = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang });
+      const u = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang, volume: this.volume });
       u.onstart = () => { if (run === this.run) { const start = performance.now(); this.animate(run, () => flap(performance.now() - start)); } };
       u.onend = u.onerror = () => { if (run === this.run) this.hush(); };
       speechSynthesis.speak(u);
@@ -89,7 +92,7 @@ export class Bird {
   }
 
   private animate(run: number, level: () => number) {
-    if (reduced.matches) return;
+    if (reduced.matches || this.calm) return;
     let shown = 0;
     const tick = () => {
       if (run !== this.run) return;

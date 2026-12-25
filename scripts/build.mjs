@@ -9,11 +9,15 @@ await Promise.all([
   build({ ...node, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.js' }),
   build({ ...node, entryPoints: ['src/main/preload.ts'], outfile: 'dist/preload.js' }),
   build({ ...node, entryPoints: ['src/main/studio-preload.ts'], outfile: 'dist/studio-preload.js' }),
+  build({ ...node, entryPoints: ['src/main/settings-preload.ts'], outfile: 'dist/settings-preload.js' }),
   build({ ...node, entryPoints: ['src/cli.ts'], outfile: 'dist/cli.js' }),
   build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', sourcemap: true,
     entryPoints: ['src/renderer/ui.ts'], outfile: 'dist/renderer/ui.js' }),
   build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', sourcemap: true,
     entryPoints: ['src/studio/studio.ts'], outfile: 'dist/studio/studio.js' }),
+  build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', sourcemap: true,
+    entryPoints: ['src/settings/settings.ts'], outfile: 'dist/settings/settings.js' }),
 ]);
+for (const f of ['settings.html', 'settings.css']) await cp(`src/settings/${f}`, `dist/settings/${f}`);
 await cp('src/studio/studio.html', 'dist/studio/studio.html');
 await cp('src/renderer', 'dist/renderer', { recursive: true, filter: (p) => !p.endsWith('.ts') });

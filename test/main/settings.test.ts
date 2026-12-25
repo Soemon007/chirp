@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { EMPTY_STORE } from '../../src/watch/nudger';
-import { DEFAULT_SUFFIX, Settings, type KeyVault } from '../../src/main/settings';
+import { DEFAULTS } from '../../src/shared/prefs';
+import { Settings, type KeyVault } from '../../src/main/settings';
 
 const store = { lastNudgeAt: 5, lastSeenHash: 'abc', lastPostHash: 'def', asked: 2, lastQuestionAt: 7 };
 
@@ -19,7 +20,7 @@ const vault: KeyVault = {
 
 it('starts with defaults', () => {
   const s = new Settings(file, vault);
-  expect([s.folder, s.paused, s.key, s.suffix]).toEqual([null, false, null, DEFAULT_SUFFIX]);
+  expect([s.folder, s.paused, s.key, s.suffix]).toEqual([null, false, null, DEFAULTS.suffix]);
 });
 
 it('remembers everything, keeping each folder\'s nudges apart', () => {
@@ -55,6 +56,6 @@ it.each(['{half', '[]', 'null', '{"folder":7,"paused":"yes","suffix":null,"store
   new Settings(file, vault).paused = false;
   writeFileSync(file, raw);
   const s = new Settings(file, vault);
-  expect([s.folder, s.paused, s.suffix]).toEqual([null, false, DEFAULT_SUFFIX]);
+  expect([s.folder, s.paused, s.suffix]).toEqual([null, false, DEFAULTS.suffix]);
   expect(s.storeFor('a').get()).toEqual(EMPTY_STORE);
 });

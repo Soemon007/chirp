@@ -39,6 +39,11 @@ export function parseAction(raw: unknown): UiAction | null {
     case 'open-privacy':
     case 'clip-remove':
     case 'make-short':
+    case 'tour-start':
+    case 'tour-end':
+    case 'sample-mode':
+    case 'get-key':
+    case 'open-settings':
     case 'hear-again':
     case 'typing':
     case 'write-post':

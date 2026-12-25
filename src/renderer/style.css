@@ -14,7 +14,7 @@
   /* The bubble is a folded sheet: flat planes, like the penguin. */
   --sheet: #fbfaf7; --cool: #e9edfa; --warm: #fff0d6; --edge: rgb(27 33 56 / 0.2);
   --ridge: #28304c; --ridge-lit: #5a69a0; --spike: #f2703f; --spike-dark: #cf4a20; --cap: #ffb938; --cap-dark: #f0951a;
-  --sink: 0px;
+  --sink: 0px; --size: 1; --nap: 0.86; --text: 1;
   /* A sampled spring: quick rise, ~12% overshoot, one small settle. */
   --spring: linear(0, 0.19 6%, 0.58 14%, 0.92 22%, 1.09 30%, 1.125 36%, 1.09 44%, 1.02 54%, 0.985 63%, 0.98 70%, 0.995 82%, 1);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -33,10 +33,10 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 
 /* ---- penguin and nest ---- */
 /* The folder stands on the Dock or taskbar. Behind a Dock the last --sink pixels are out of sight. */
-#perch { --lift: 0px; position: relative; flex: none; width: 172px; height: calc(134px + var(--lift) + var(--sink)); margin: 15px -7px 0 0; transform-origin: 50% calc(100% - var(--sink)); transition: height 0.5s var(--out), transform 0.7s var(--spring); }
+#perch { --lift: 0px; position: relative; flex: none; width: 172px; height: calc(134px + var(--lift) + var(--sink)); margin: 15px -7px 0 0; zoom: var(--size); transform-origin: 50% calc(100% - var(--sink)); transition: height 0.5s var(--out), transform 0.7s var(--spring); }
 /* Asleep it takes up a little less room. */
-#perch.small { transform: scale(0.86); }
-#perch[data-nest="here"], #perch[data-nest="away"] { --lift: 28px; }
+#perch.small { transform: scale(var(--nap)); }
+#perch:is([data-nest="here"], [data-nest="away"], [data-nest="ghost"]) { --lift: 28px; }
 #bird { position: absolute; left: 11px; top: 0; width: 150px; height: 134px; pointer-events: none; }
 #bird svg { display: block; width: 150px; height: 141px; overflow: visible; pointer-events: auto; }
 .nest-back, .nest-front { position: absolute; left: 0; transition: transform 0.7s var(--spring); }
@@ -48,7 +48,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
   box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.4), 0 -2px 5px rgb(12 16 32 / 0.28);
 }
 #nest-name { display: block; font-size: 13px; font-weight: 600; line-height: 48px; color: #fff; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#perch:not([data-nest="here"]) :is(.nest-back, .nest-front) { transform: translateY(170px); transition: transform 0.28s ease-in; }
+#perch:not([data-nest="here"], [data-nest="ghost"]) :is(.nest-back, .nest-front), #perch[data-nest="ghost"] .nest-back { transform: translateY(170px); transition: transform 0.28s ease-in; }
 
 .zzz { position: absolute; left: 112px; top: 22px; overflow: visible; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
 .zzz text { font: 800 1em "SF Pro Rounded", ui-rounded, system-ui, sans-serif; fill: #fff; stroke: #1f2742; stroke-width: 3.5px; paint-order: stroke; stroke-linejoin: round; opacity: 0; }
@@ -142,9 +142,12 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
   width: 100%;
   min-height: 0;
   display: flex; flex-direction: column;
-  padding: 24px 20px 20px;
-  transform-origin: calc(100% - 79px) calc(100% + 14px);
+  zoom: var(--text);
+  transform-origin: calc(100% - 79px * var(--size) / var(--text)) calc(100% + 14px);
 }
+/* Large text on a small screen scrolls instead of running off the sheet. */
+.page { min-height: 0; display: flex; flex-direction: column; padding: 24px 20px 20px; overflow: hidden auto; }
+.page::-webkit-scrollbar { width: 0; }
 .shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: -1; pointer-events: none; filter: drop-shadow(0 1px 1.5px rgb(12 16 32 / 0.2)) drop-shadow(0 7px 9px rgb(12 16 32 / 0.24)); }
 /* The thin line rounds off the points a little, as on the penguin. */
 .shape polygon { stroke-width: 1.6; stroke-linejoin: round; transform-box: fill-box; transition: fill 0.3s; }
@@ -166,7 +169,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 .arriving .shape :is(.spike, .spike-dark) { animation-delay: 0.58s; }
 @keyframes snap { from { opacity: 0; transform: translateY(9px) scale(0.5); } 30% { opacity: 1; } }
 #bubble.arriving { animation: arrive 0.55s var(--spring) 0.2s backwards; }
-#bubble.changing > :not(.shape) { animation: settle 0.26s var(--out) backwards; }
+#bubble.changing > .page > * { animation: settle 0.26s var(--out) backwards; }
 #bubble.leaving { opacity: 0; transform: scale(0.86); transition: opacity 0.14s linear, transform 0.16s ease-in; }
 @keyframes arrive { from { opacity: 0; transform: scale(0.55); } 30% { opacity: 1; } }
 @keyframes settle { from { opacity: 0; transform: translateY(5px); } }
@@ -262,6 +265,38 @@ details p { margin-top: 4px; color: var(--muted); }
 .window img { width: 100%; height: 84px; object-fit: cover; object-position: top; border-radius: 5px; background: var(--wash); }
 .window span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---- the first minutes ---- */
+/* Until there is a folder, an outline shows where it goes. */
+.nest-ghost { position: absolute; left: 0; bottom: var(--sink); overflow: visible; opacity: 0; pointer-events: none; }
+.nest-ghost path { fill: rgb(251 250 247 / 0.55); stroke: #cf4a20; stroke-width: 2.5; stroke-dasharray: 7 6; stroke-linecap: round; }
+[data-nest="ghost"] .nest-ghost { opacity: 1; }
+[data-nest="ghost"] .nest-front { background: none; box-shadow: none; }
+[data-nest="ghost"] #nest-name { width: fit-content; margin: 0 auto; padding: 0 9px; line-height: 24px; margin-top: 13px; border-radius: 3px; background: #cf4a20; }
+[data-nest="ghost"].catch .nest-ghost path { fill: rgb(255 178 46 / 0.75); stroke-dasharray: none; }
+.drop { margin-top: 14px; padding: 16px 14px 14px; text-align: center; border: 2px dashed rgb(207 74 32 / 0.65); border-radius: 6px; background: var(--warm); transition: background-color 0.15s; }
+.carry { height: 58px; animation: carry 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+@keyframes carry { 0% { transform: translate(-74px, -4px) rotate(-7deg); opacity: 0; } 18% { opacity: 1; } 62%, 84% { transform: translate(0, 0); opacity: 1; } 100% { transform: translate(0, 10px) scale(0.8); opacity: 0; } }
+.over { display: none; }
+#bubble.catch .drop { background: var(--amber); border-style: solid; }
+#bubble.catch .before { display: none; }
+#bubble.catch .over { display: inline; }
+#bubble.catch .carry { animation: none; transform: scale(1.12); }
+.show { margin: 12px 0 2px; padding: 14px 15px; background: #fff; box-shadow: 0 0 0 1px var(--line); clip-path: polygon(-2px 4px, 99.4% -2px, 100.6% calc(100% - 4px), 1px 101%); }
+.show .line { margin: 9px 0 0; }
+.show.asked .line:first-child { margin: 0; }
+.show.answered .waves i { animation: wave 0.9s ease-in-out infinite alternate; }
+.show.answered .waves { height: 36px; margin-bottom: 8px; }
+@keyframes wave { from { transform: scaleY(0.14); } to { transform: scaleY(0.95); } }
+.show.filmed { padding: 0; align-self: center; clip-path: polygon(0 5px, 99% 0, 100% calc(100% - 6px), 1% 100%); }
+.show.filmed video { display: block; height: 262px; }
+.chips { display: flex; gap: 5px; margin-bottom: 8px; }
+.chips span { padding: 2px 9px; border-radius: 3px; font-size: 13px; font-weight: 600; background: var(--wash); color: var(--muted); }
+.chips .on { color: var(--on-night); background: var(--night); }
+.recap { list-style: none; padding: 0; margin-top: 10px; display: grid; gap: 7px; }
+.stops { display: flex; gap: 6px; }
+.stops i { width: 8px; height: 8px; border-radius: 2px; background: rgb(31 39 66 / 0.28); }
+.stops .on { width: 22px; background: var(--amber); box-shadow: inset 0 0 0 1px rgb(31 39 66 / 0.35); }
+
 /* ---- question and diary ---- */
 .evidence { font-size: 12.5px; font-weight: 600; line-height: 1.3; padding: 4px 9px; border-radius: 3px; background: var(--wash); color: var(--accent); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #bubble[data-view="ask"] .head { align-items: center; margin-bottom: 8px; }
@@ -307,7 +342,7 @@ details p { margin-top: 4px; color: var(--muted); }
 .clip video { display: block; width: 100%; max-height: 68px; object-fit: cover; }
 .picture.big .clip video { max-height: 210px; object-fit: contain; }
 .clip.upright { width: auto; align-self: center; margin-top: 12px; }
-.clip.upright video { height: calc(100vh - 425px - var(--sink)); max-height: 350px; width: auto; }
+.clip.upright video { height: calc((100vh - (178px + var(--sink)) * var(--size)) / var(--text) - 247px); max-height: 350px; width: auto; }
 .picture.big .clip { width: 100%; }
 #bubble[data-view="ask"] .picture { margin: -4px 0 14px; }
 .offer { margin-top: 14px; padding: 12px 14px; background: var(--warm); clip-path: polygon(0 5px, 99% 0, 100% 97%, 1% 100%); display: grid; gap: 9px; justify-items: start; font-size: 14px; }
@@ -332,8 +367,22 @@ progress::-webkit-progress-value { background: var(--amber); border-radius: 3px;
 .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .problem { margin-top: 14px; color: var(--chilli); font-weight: 600; }
 
+/* Darker words, and an outline around everything that can be clicked. */
+:root[data-contrast] {
+  --ink: #000; --muted: #23283c; --accent: #14205a; --line: rgb(0 0 0 / 0.6); --wash: rgb(0 0 0 / 0.08); --off: rgb(0 0 0 / 0.2);
+  --sheet: #fff; --cool: #fff; --warm: #fff; --field: #fff; --raised: #fff; --chilli: #8f1d05;
+}
+[data-contrast] .secondary, [data-contrast] .plain, [data-contrast] .link, [data-contrast] .close { border: 1.5px solid #000; }
+[data-contrast] .shape .sheet { stroke: #000; stroke-width: 2.5; }
+[data-contrast] :focus-visible { outline: 3px solid #0b57d0; }
+[data-contrast] .nest-front { background: #a83210; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .pop, #bubble { transition: opacity 0.15s linear !important; }
   #bird[data-mood="away"] .pop { transform: none; opacity: 0; }
 }
+/* The same, when it is asked for in the settings. */
+:root[data-calm] :is(*, *::before, *::after) { animation: none !important; transition: none !important; }
+:root[data-calm] :is(.pop, #bubble) { transition: opacity 0.15s linear !important; }
+:root[data-calm] #bird[data-mood="away"] .pop { transform: none; opacity: 0; }

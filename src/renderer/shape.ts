@@ -8,10 +8,12 @@ const NS = 'http://www.w3.org/2000/svg';
 const LAYERS = ['shard-corner', 'sheet', 'sheet-cool', 'sheet-warm', 'ridge-dark', 'ridge-lit', 'spike', 'spike-dark', 'cap', 'cap-dark'] as const;
 type Layer = (typeof LAYERS)[number];
 
-export function planes(w: number, h: number, level = 0): Record<Layer, Point[]> {
+/** `reach`: how far the penguin's middle is from the right-hand edge. The peak on the lower edge points at it. */
+export function planes(w: number, h: number, level = 0, reach = 79): Record<Layer, Point[]> {
   const k = 1 + level * 0.14;
   const up = (y: number) => y * k;
   const r = w - 400; // The right-hand shards stay with the right-hand corner.
+  const c = r + Math.max(-w * 0.4, Math.min(5, 79 - reach));
   return {
     'shard-corner': [[-7, 35], [-4, 24], [24, up(-9)], [33, -3], [30, 6], [2, 36]],
     sheet: [[1, 32], [30, 1], [106, 4], [162, 9], [240, up(-6)], [354 + r, 0], [392 + r, 4], [401 + r, 44], [397 + r, h - 34], [402 + r, h - 6], [388 + r, h + 5], [286 + r, h], [124, h + 4], [18, h - 1], [-3, h - 24]],
@@ -21,8 +23,8 @@ export function planes(w: number, h: number, level = 0): Record<Layer, Point[]> 
     'ridge-lit': [[100, 5], [114, up(-8)], [162, 7], [178, 14]],
     spike: [[350 + r, up(-4)], [398 + r, up(-15)], [406 + r, 37]],
     'spike-dark': [[398 + r, up(-15)], [406 + r, 37], [383 + r, 10]],
-    cap: [[276 + r, h - 1], [331 + r, h - 12 - level], [396 + r, h + 7], [352 + r, h + 7], [312 + r, h + 8]],
-    'cap-dark': [[276 + r, h - 1], [331 + r, h - 12 - level], [312 + r, h + 8]],
+    cap: [[276 + c, h - 1], [331 + c, h - 12 - level], [396 + c, h + 7], [352 + c, h + 7], [312 + c, h + 8]],
+    'cap-dark': [[276 + c, h - 1], [331 + c, h - 12 - level], [312 + c, h + 8]],
   };
 }
 
@@ -42,10 +44,13 @@ export class Shape {
     new ResizeObserver(() => this.draw()).observe(host);
   }
 
+  private middle = 79;
+  reach(middle: number) { this.middle = middle; this.draw(); }
+
   draw() {
     const { offsetWidth: w, offsetHeight: h } = this.host;
     if (!w || !h) return;
-    for (const [layer, points] of Object.entries(planes(w, h, Number(this.host.dataset.level ?? 0))) as [Layer, Point[]][]) {
+    for (const [layer, points] of Object.entries(planes(w, h, Number(this.host.dataset.level ?? 0), this.middle)) as [Layer, Point[]][]) {
       this.parts.get(layer)!.setAttribute('points', points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
     }
   }
