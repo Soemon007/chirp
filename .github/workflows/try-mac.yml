@@ -20,6 +20,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --ignore-scripts vitest typescript >/dev/null 2>&1; npx vitest run test/main/badge.test.ts
       - uses: actions/download-artifact@v4
         with: { name: app }
       - run: |
@@ -36,6 +38,8 @@ jobs:
           defaults read com.apple.universalaccess reduceTransparency || true
           sudo defaults write com.apple.universalaccess reduceTransparency -bool false || true; defaults write com.apple.universalaccess reduceTransparency -bool false || true; defaults read com.apple.universalaccess reduceTransparency || true
           killall Dock cfprefsd || true
+          mkdir -p ~/Desktop/qrd_bench ~/Desktop/prism; git init -q ~/Desktop/qrd_bench; echo hi > ~/Desktop/qrd_bench/README.md
+          open ~/Desktop; sleep 1; osascript -e 'tell application "Finder" to set bounds of front window to {60, 60, 560, 330}' || true
           sleep 4; open "Chirp Preview.app" --args --remote-debugging-port=9333
           cat > t.mjs <<'X'
           import {execSync} from 'node:child_process';
@@ -50,8 +54,14 @@ jobs:
           const shot=n=>{try{execSync(`screencapture -x -t jpg ${n}.jpg`,{timeout:15000});console.log(execSync(`ls -la ${n}.jpg; sips -g pixelWidth -g pixelHeight ${n}.jpg | tail -2`).toString())}catch(e){console.log('shot failed',e.message);return}console.log(`IMG ${n} `+execSync(`base64 -i ${n}.jpg`,{maxBuffer:1e8}).toString().replace(/\s/g,'').replace(/.{4000}/g,`$&\nIMG ${n} `))};
           const at=()=>ev(`JSON.stringify([screenX,screenY,innerWidth,innerHeight,document.body.className,getComputedStyle(document.documentElement).getPropertyValue('--sink')])`);
           const pane=v=>ev(`(()=>{let e=document.adoptedStyleSheets[0]||new CSSStyleSheet();e.replaceSync('.glass{--pane:${v} !important}');document.adoptedStyleSheets=[e]})()`);
-          await sleep(2500);shot('a_setup');await click('Use a sample');await sleep(2000);shot('b_moved');await sleep(4500);shot('c_nap');
-          for(let i=0;i<4;i++){let l;for(let k=0;k<70&&!(l=await line());k++)await sleep(150);await sleep(1300);console.log(i,l);if(!l)process.exit(1);if(i==3)shot('d_angry');if(i<3){await click('Not now');await sleep(500)}}
-          await click('X');await sleep(2700);shot('e_draft');process.exit();
+          await sleep(2000);
+          const cdp=(method,params)=>new Promise(r=>{w.set(++id,r);ws.send(JSON.stringify({id,method,params}))});
+          const f=process.env.HOME+'/Desktop/qrd_bench',d={items:[],files:[f],dragOperationsMask:7};
+          for(const type of ['dragEnter','dragOver','drop'])await cdp('Input.dispatchDragEvent',{type,x:340,y:400,data:d});
+          await sleep(2500);shot('a_moved');const sh=c=>{try{return execSync(c,{timeout:9000}).toString()}catch(e){return 'ERR '+e.message}};
+          console.log('files',JSON.stringify(sh('ls -A '+f)),'git',JSON.stringify(sh(`git -C ${f} status --porcelain`)));
+          await sleep(4500);shot('b_nap');
+          console.log(sh(`osascript -e 'tell application id "dev.chirp.preview" to quit'`));await sleep(2500);
+          console.log('after quit',JSON.stringify(sh('ls -A '+f)),JSON.stringify(sh(`tail -3 ${f}/.git/info/exclude; pgrep -f 'MacOS/Chirp Preview' | wc -l; xattr ${f}`)));shot('c_after');process.exit();
           X
-          node t.mjs; pgrep -fl 'Chirp Preview' | head -3
+          node t.mjs; true; true
