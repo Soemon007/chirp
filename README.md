@@ -1,20 +1,24 @@
 # Chirp
 
-**AI can write your post. Chirp remembers your 2 AM mistake, and has the footage.**
+**A desktop companion that helps you remember what you built and share how it happened.**
 
-Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When something happens that only you can explain, it wakes up and asks one question: *"2 ghante, ek file. Kya toot gaya tha?"* You answer out loud, in Hindi, English or both, and go back to work. Your answer goes into a build diary.
+Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. It asks about moments you might want to remember. Speak in Hindi, English, or both, or type an answer. Chirp saves your words in a build diary.
 
 When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself.
 
-Turn on the instant replay and it also keeps clips of those moments, next to what you said about them, and cuts them into a short video. Put posting off, and the penguin gets pushier.
+Turn on project memory to build a timeline of decisions, experiments, and results from your commits and answers. With instant replay on, Chirp can also save screen clips beside diary entries and cut them into a short video.
 
 Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
-| It asks | You answer | It wants a post |
-|---|---|---|
-| ![A question about two hours in one file](docs/screens/ask.png) | ![The voice being recorded](docs/screens/speak.png) | ![An annoyed nudge](docs/screens/nudge-ignored.png) |
+| Choose a project | Finish setup |
+|---|---|
+| ![Chirp asks you to drop a Git project folder or browse for one](docs/screens/choose-project-folder.png) | ![Chirp confirms the selected project and offers to turn on instant replay](docs/screens/project-ready.png) |
 
-The screenshots show sample mode, which runs without a model.
+| Open the diary prompt | Record an answer |
+|---|---|
+| ![The diary prompt lets you speak or type an answer](docs/screens/diary-prompt.png) | ![Chirp displays a recording timer and a Done button while you speak](docs/screens/recording-answer.png) |
+
+The diary screenshots show sample mode, which you can try without a Sarvam key.
 
 ## Get it on Windows
 
@@ -51,7 +55,7 @@ npm start
 | Clips | Instant replay, clip length, whether it saves clips by itself |
 | Shortcuts | Both key combinations |
 | Posts | What goes at the end of every post, screenshots |
-| Project | Folder, Sarvam key, start with the computer, the tour, reset |
+| Project | Folder, Sarvam key, project memory, start with the computer, the tour, reset |
 
 The settings window works with the keyboard and with screen readers. Chirp follows the system's reduced motion setting on its own.
 
@@ -66,9 +70,17 @@ The settings window works with the keyboard and with screen readers. Chirp follo
 
 It asks once and lets it go if you click **Not now**. It can't see a decision in your head, which is what clicking the penguin is for. Time counts only while you keep saving the file; a break of more than 15 minutes is left out.
 
+## Project memory
+
+Open **Settings → Project → Project memory** to enable it for the selected folder. Chirp indexes the current committed tree, then analyzes new commits, including ones it catches up on after you reopen the app. The timeline starts when you enable it.
+
+Chirp groups related changes by project area and keeps evidence for approaches, experiments, outcomes, and measurements. It can ask a follow-up when a commit leaves an important question open. Your answer can confirm or correct its interpretation.
+
+The Diary screen shows your original answers. They are saved locally before background analysis runs, so you can read them even if analysis is still pending. Disabling project memory stops background analysis and leaves the diary available.
+
 ## Clips and shorts
 
-You never know that a moment is good until it is over, so there is no record button. While the replay is on, Chirp keeps the last 30 seconds of your main screen in memory and forgets everything older. A clip is saved when you press the shortcut, and whenever Chirp spots one of the moments in the table above. It has no sound.
+While instant replay is on, Chirp keeps a rolling buffer of your main screen in memory. It defaults to 30 seconds, and you can choose 15, 30, or 60 seconds in **Settings → Clips**. Use the shortcut to save the current buffer. Chirp can also save a clip when it notices a moment worth asking about. Clips have no sound.
 
 - The red dot on the penguin's folder means the replay is on. Click it to pause. It also stops while your screen is locked.
 - Each clip sits next to your answer in the diary. When you write a post, Chirp offers the latest matching one. Drag it from the bubble into the post.
@@ -87,9 +99,9 @@ The full app runs on a Mac too, with `npm start` or `npm run demo`.
 
 ## Try it in five minutes
 
-You can do the first part without a key.
+You can do the first part without a key. Use a throwaway Git repository for the practice commits.
 
-1. Start Chirp from the installer and choose **Try without one** when it asks for a key, or run `npm run demo`. A penguin rises above the taskbar and offers a tour. Then drop the `chirp` folder you cloned on it, or click **Browse instead**. That folder becomes its nest, and it naps there until you commit.
+1. Start Chirp from the installer and choose **Try without one** when it asks for a key, or run `npm run demo`. Take or skip the tour, then drop your test repository on the penguin or click **Browse instead**.
 2. Open a second terminal in that folder and make an empty commit. It stays on your computer as long as you don't push.
    ```
    git commit --allow-empty -m "Add a dark mode"
@@ -106,8 +118,6 @@ Now the real thing. Open **Settings**, **Project** and paste your Sarvam key. If
 8. Commit something that sounds worth sharing. This time Prism decides whether the penguin comes up, Sarvam 105B writes the line and both drafts, and you hear Bulbul say it. The badge that says "sample" is gone.
 9. Commit something dull, such as `Fix typo`. The penguin should stay quiet.
 
-To undo the practice commits, run `git reset --soft origin/main`.
-
 | If this happens | Do this |
 |---|---|
 | The penguin doesn't come up | Choose **Nudge me now** in the tray menu. In live mode, Prism may have decided the commit wasn't worth a post. |
@@ -123,24 +133,24 @@ To undo the practice commits, run `git reset --soft origin/main`.
 |---|---|---|
 | Turn your answer into text | Saaras (`saaras:v4`) | Understands Hindi, English and the mix, and writes it in Roman letters. File and project names are passed along so it gets them right. |
 | Is this worth a post? | Prism (`sarvam-prism`) | Gives a probability. Chirp speaks up at 0.7 or higher. |
-| The question, the nudge and the drafts | Sarvam 105B (`sarvam-105b`) | Asks one question about what just happened. Later writes a post for each site, in Hinglish and English, from your diary. |
+| Questions, project memory, and drafts | Sarvam 105B (`sarvam-105b`) | Analyzes commits and answers for enabled projects, writes contextual questions and nudges, and drafts posts from your diary. |
 | Say it out loud | Bulbul (`bulbul:v4-flash`) | Speaks the line in Hindi mixed with English. If it fails, the bubble still appears. |
 
-Bulbul pronounces Hindi properly only in Devanagari, but people read Hinglish in Roman letters. So Sarvam 105B writes each line twice: "Post kar dein?" for the bubble and "Post कर दें?" for the voice.
+For spoken Hinglish post nudges, Sarvam 105B can write Roman Hindi for the bubble and Devanagari for Bulbul's voice.
 
 The commit count in lines such as "14 commits, zero posts" comes from Git: your commits since you last opened a post through Chirp. The hours and results in a question come from your saves and files. A line with any other number in it is thrown away.
 
-Chirp reacts to work instead of a timer. If a commit has nothing to ask about, Prism decides whether it is worth a post. So does a burst of edits followed by five quiet minutes. Amends, pulls, merges and branch switches do not.
+Prism judges whether local commits or a burst of edits are worth a post. Project memory uses a separate Git checkpoint so it can catch up on commits even when Chirp was closed.
 
 ## What leaves your computer
 
 **Your voice.** Chirp listens only between **Speak** and **Done**, for 29 seconds at most. That recording goes to Sarvam to be turned into text. Chirp keeps it in memory until it has the text and never writes it to disk.
 
-**Your diary.** Answers are saved with Chirp's own data on your computer, readable only by your user account. They are never in your project folder, so they can't end up in Git. When you ask for a post, the answers that haven't been used yet are sent to Sarvam. You can delete an answer in the diary.
+**Your diary.** Answers are stored in local SQLite under Chirp's app data. Chirp imports existing JSON diary entries and keeps their original wording. When you ask for a post, Chirp sends unused answers to Sarvam for drafting. You can delete an answer from the Diary screen.
 
-**Project memory.** Enable it for the current folder in **Settings → Project**. Chirp indexes the current committed tree and analyzes new commits, including commits made while the app is closed. Sarvam receives bounded, redacted Git excerpts and new diary answers for that project. Chirp stores the resulting history, evidence, and original answers in local SQLite. Disabling memory stops background analysis. Your diary remains available.
+**Project memory.** It is off by default and enabled separately for each folder. When enabled, Chirp sends selected, redacted Git excerpts and new diary answers to Sarvam for background analysis. The resulting history and evidence stay in local SQLite.
 
-**Your work.** For a question, Sarvam gets the project and file name, the time or the numbers in it, and the commit message. To judge and write a post it gets your commit messages, changed file names, a short diff excerpt and the start of the README. Chirp never sends whole files. It skips `.env`, key files and anything Git ignores, and replaces text that looks like a password or token. That filter works on patterns, so an unusual secret written into ordinary code could get through. Each draft has a "What was sent" line.
+**Your work.** For a question, Sarvam can receive the project and file name, relevant timing or measurements, and the commit message. To judge and write a post, it receives selected commit messages, changed file names, a short diff excerpt, and the start of the README. Chirp skips sensitive paths such as `.env` and key files and redacts patterns that look like passwords or tokens. Secrets with unusual formats can get through. Each draft has a **What was sent** line.
 
 **Your screen.** When the penguin suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the settings.
 
@@ -166,6 +176,7 @@ Chirp has no server and never posts for you.
 |---|---|
 | `src/watch` | Reads Git, notices commits, long stretches, undone work and new results, decides when to ask |
 | `src/core` | Sarvam calls, prompts, secret filtering |
+| `src/memory` | Git checkpoints, aspect indexing, structured analysis, SQLite storage, and timeline retrieval |
 | `src/main` | Electron app: tray, window, settings, diary, opening the compose page |
 | `src/renderer` | The penguin, its bubble and the tour |
 | `src/settings` | The settings window |
