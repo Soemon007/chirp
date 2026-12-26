@@ -3,10 +3,18 @@ import { evidence } from '../core/moments';
 import type { ActivityContext, Brain, Clip, DiaryEntry, Drafts, Language, Moment, Platform, Recording, Speech } from '../shared/types';
 import { planOpen } from './compose';
 import { sentSummary } from './summary';
+import type { DiaryAccess } from './diary';
 
 export interface Nudge { ctx: ActivityContext; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3 }
 
-export interface Question { moment: Moment; line: string; speech: Speech | null; standIn?: StandInVoice; /** What the screen showed just before. */ clip?: Clip | null }
+export interface Question {
+  moment: Moment;
+  line: string;
+  speech: Speech | null;
+  standIn?: StandInVoice;
+  clip?: Clip | null;
+  memory?: { id: string; commit: string | null; skip: () => void };
+}
 
 /** A screenshot. The camera keeps the full-size image; this is the handle to it. */
 export type Picture = PictureView;
@@ -29,7 +37,7 @@ export interface ControllerDeps {
   posted(): void;
   /** Asks the watcher for a nudge right now. */
   forceNudge(): Promise<void>;
-  diary(): { all(): DiaryEntry[]; waiting(): DiaryEntry[]; add(e: Omit<DiaryEntry, 'id' | 'at' | 'postedAt' | 'clip'> & { clip?: Clip | null }): void; forget(id: string): void; posted(ids: string[]): void };
+  diary(): DiaryAccess;
   /** Recent work, for a post the user asks for. */
   recentWork(): Promise<ActivityContext>;
   /** The picture for such a post, if there is one. */
@@ -79,9 +87,11 @@ export class Controller {
 
   constructor(private readonly deps: ControllerDeps) {}
 
+  get canInterrupt() { return ['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view); }
+
   /** Returns false when the user is in the middle of something the nudge must not replace. */
   onNudge(n: Nudge, picture: Picture | null = null): boolean {
-    if (!['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view)) return false;
+    if (!this.canInterrupt) return false;
     this.nudge = n;
     this.drafts = null;
     this.clip = null;
@@ -93,7 +103,7 @@ export class Controller {
 
   /** Like a nudge, it never replaces something the user is in the middle of. A question the user asked for replaces a question. */
   onQuestion(q: Question): boolean {
-    if (!['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view)) return false;
+    if (!this.canInterrupt) return false;
     this.question = { ...q };
     this.questionId++;
     this.recording = null;
@@ -112,7 +122,8 @@ export class Controller {
   private showQuestion(phase: 'question' | 'hearing' | 'heard', more: { heard?: string; problem?: string; canRetry?: boolean } = {}): number {
     const { line, speech, standIn, moment, clip } = this.question!;
     return this.show({
-      view: 'ask', id: this.questionId, line, speech, evidence: evidence(moment), mock: this.deps.brain().isMock, logged: moment.kind === 'logged' && !clip, clip: clip ?? null,
+      view: 'ask', id: this.questionId, line, speech, evidence: evidence(moment), mock: this.deps.brain().isMock,
+      logged: moment.kind === 'logged' && !clip && !this.question!.memory, clip: clip ?? null,
       phase, waiting: this.deps.diary().waiting().length, ...(standIn ? { standIn } : {}), ...(this.deps.setup().pretend ? { pretend: true } : {}), ...more,
     });
   }
@@ -133,10 +144,11 @@ export class Controller {
   }
 
   private answer(text: string) {
-    const { moment, line, clip } = this.question!;
+    const { moment, line, clip, memory } = this.question!;
     const diary = this.deps.diary();
     try {
-      diary.add({ kind: moment.kind, evidence: evidence(moment), question: line, answer: text, commit: 'commit' in moment ? moment.commit : null, clip: clip ?? null });
+      diary.add({ kind: moment.kind, evidence: evidence(moment), question: line, answer: text,
+        commit: memory?.commit ?? ('commit' in moment ? moment.commit : null), clip: clip ?? null }, memory?.id);
     } catch {
       this.showQuestion('heard', { problem: "I couldn't save that to the diary. Check that the disk isn't full, then save again." });
       return;
@@ -394,6 +406,7 @@ export class Controller {
   private show(state: UiState): number {
     clearTimeout(this.timer);
     if (state.view !== 'ask' && this.question) {
+      this.question.memory?.skip();
       this.shelve(this.question);
       this.question = null;
     }

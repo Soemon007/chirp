@@ -29,6 +29,7 @@ interface GitResult {
   /** Exit code, or -1 when git is missing, timed out or was killed. */
   code: number;
   stdout: string;
+  truncated?: boolean;
 }
 
 function gitEnv(): NodeJS.ProcessEnv {
@@ -39,17 +40,18 @@ function gitEnv(): NodeJS.ProcessEnv {
 }
 
 /** Never rejects. Output beyond the buffer limit is cut and reported as success. */
-export function git(cwd: string, args: string[], input?: string): Promise<GitResult> {
+export function git(cwd: string, args: string[], input?: string, localOnly = false): Promise<GitResult> {
   return new Promise((done) => {
     try {
       const child = execFile(
         'git',
         ['-C', resolve(cwd), '--no-pager', ...SAFE_CONFIG, ...args],
         // Not the repo itself: Windows looks in the working directory first, so a git.exe there would run.
-        { cwd: homedir(), env: gitEnv(), windowsHide: true, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: 'utf8' },
+        { cwd: homedir(), env: { ...gitEnv(), ...(localOnly && { GIT_NO_LAZY_FETCH: '1' }) },
+          windowsHide: true, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: 'utf8' },
         (err, stdout) => {
           const code = (err as { code?: unknown } | null)?.code;
-          if (!err || code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') done({ code: 0, stdout });
+          if (!err || code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') done({ code: 0, stdout, ...(err && { truncated: true }) });
           else done({ code: typeof code === 'number' ? code : -1, stdout });
         },
       );

@@ -1,6 +1,6 @@
 import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, safeStorage, shell, systemPreferences } from 'electron';
 import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { mkdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { MockBrain, SarvamBrain } from '../core/brain';
@@ -8,6 +8,10 @@ import { loadApiKey } from '../core/config';
 import { redactContext } from '../core/redact';
 import { SarvamClient, SarvamError } from '../core/sarvam';
 import { plan } from '../core/story';
+import { frontier, locate, snapshot } from '../memory/git';
+import { MemoryStore } from '../memory/store';
+import type { MemoryQuestion, ProjectLocation } from '../memory/types';
+import { MemoryWorker } from '../memory/worker';
 import type { Look } from '../shared/ipc';
 import { cleanPrefs, keysLabel, PACE, type Prefs } from '../shared/prefs';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
@@ -18,7 +22,8 @@ import { parseAction, parseDrag } from './actions';
 import { Badge } from './badge';
 import { isAllowedUrl } from './compose';
 import { Controller, type Question } from './controller';
-import { Diary } from './diary';
+import { Diary, type DiaryAccess } from './diary';
+import { MemoryDiary } from './memory-diary';
 import { readDockWidth } from './dock';
 import { Settings, type KeyVault } from './settings';
 import { SettingsWindow } from './settings-window';
@@ -92,7 +97,14 @@ async function start() {
     asleep: () => { if (controller.state.view === 'setup' && !controller.state.change) controller.hide(); },
   }) : null;
   const samplePicture = () => camera.file(join(__dirname, 'renderer', 'assets', 'sample.png'));
-  let diary = new Diary();
+  let diary: DiaryAccess = new Diary();
+  let diaryFolder: string | null = null;
+  let memoryStore: MemoryStore | null = null;
+  let memoryProject: { id: string; location: ProjectLocation; folder: string } | null = null;
+  let memoryWorker: MemoryWorker | null = null;
+  let memoryBusy = false;
+  let memoryProblem: string | null = null;
+  let watchGeneration = 0;
 
   const look = (): Look => {
     const { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds } = settings.prefs;
@@ -134,9 +146,16 @@ async function start() {
     if (!settings.prefs.candid || moment.kind === 'logged' || diary.all().filter((e) => e.clip).length >= MANY_CLIPS) return null;
     return capture(basename(moment.file), moment.kind === 'results');
   };
+  const binClip = (clip: Clip) => { if (reel.owns(clip.file)) void shell.trashItem(clip.file).catch(() => {}); };
   /** Every question comes with what was on the screen, if that is being kept. */
   async function ask(q: Question) {
+    const projectFolder = folder();
+    const generation = watchGeneration;
     const asked = { ...q, clip: q.clip ?? (await candid(q.moment)) };
+    if (projectFolder !== folder() || generation !== watchGeneration) {
+      if (asked.clip) binClip(asked.clip);
+      return;
+    }
     if (!controller.onQuestion(asked)) controller.shelve(asked);
   }
 
@@ -203,7 +222,7 @@ async function start() {
     friendly,
     isKeyProblem: (e) => e instanceof SarvamError && (e.status === 401 || e.status === 403),
     setup,
-    binClip: (clip) => { if (reel.owns(clip.file)) void shell.trashItem(clip.file).catch(() => {}); },
+    binClip,
     film,
     copy: (text) => clipboard.writeText(text),
     openExternal: async (url) => {
@@ -261,6 +280,12 @@ async function start() {
   const canStartAtLogin = app.isPackaged && process.platform !== 'linux';
   const settingsWindow = new SettingsWindow(() => ({
     prefs: settings.prefs, folder: folder(), key: apiKey() ? 'saved' : mock() ? 'sample' : 'none', pretend: preview,
+    memory: {
+      enabled: !!(memoryProject && memoryStore?.state(memoryProject.id).enabled),
+      available: !!memoryProject && !mock(),
+      busy: memoryBusy,
+      issue: memoryProblem ?? (memoryProject && memoryStore?.state(memoryProject.id).issue) ?? null,
+    },
     login: canStartAtLogin ? app.getLoginItemSettings().openAtLogin : null, moved: settings.spot !== null, problem,
   }), (a) => { problem = null; changeSettings(a); updateTray(); });
 
@@ -269,6 +294,13 @@ async function start() {
       case 'prefs': return changePrefs(a.prefs);
       case 'key': if (!saveKey(a.key)) problem = { about: 'key', text: NOT_A_KEY }; return;
       case 'login': return app.setLoginItemSettings({ openAtLogin: a.on });
+      case 'memory': return void changeMemory(a.folder, a.enabled);
+      case 'memory-retry': {
+        if (!memoryStore || !memoryProject || a.folder !== memoryProject.folder) return;
+        memoryStore.retry(memoryProject.id);
+        restartMemory();
+        return;
+      }
       case 'folder': return controller.showSetup(undefined, true);
       case 'tour': settingsWindow.close(); return controller.showTour('tour');
       case 'clips': return openClips();
@@ -325,16 +357,129 @@ async function start() {
     return true;
   }
 
+  async function prepareMemory(path: string, generation: number) {
+    memoryBusy = true;
+    memoryProblem = null;
+    try {
+      const location = await locate(path);
+      if (generation !== watchGeneration) return;
+      if (memoryProject?.folder === path && memoryProject.location.root === location.root && memoryProject.location.scope === location.scope) {
+        restartMemory();
+        return;
+      }
+      const aliases = await Promise.all(settings.knownFolders().filter((alias) => alias !== path).map(async (alias) => {
+        const found = await realpath(alias).catch(() => null);
+        return found === join(location.root, location.scope) ? alias : null;
+      }));
+      if (generation !== watchGeneration) return;
+      const store = (memoryStore ??= new MemoryStore(join(data, 'project-memory.sqlite')));
+      const id = store.project(location);
+      store.expireDispatches(id);
+      const files = [path, ...aliases.flatMap((alias) => alias ?? [])].map((alias) => Diary.fileFor(data, alias));
+      const sqliteDiary = new MemoryDiary(store, id, join(data, 'diary-posters'), files, () => memoryWorker?.wake());
+      for (const [index, file] of files.entries()) sqliteDiary.import(file, index === 0 ? diary.all() : new Diary(file).all());
+      diary = sqliteDiary;
+      memoryProject = { id, location, folder: path };
+      restartMemory();
+    } catch {
+      if (generation === watchGeneration) memoryProblem = 'Project memory is unavailable. Check the project folder and local storage.';
+    } finally {
+      if (generation === watchGeneration) {
+        memoryBusy = false;
+        settingsWindow.refresh();
+      }
+    }
+  }
+
+  async function changeMemory(path: string, enabled: boolean) {
+    const store = memoryStore;
+    const project = memoryProject;
+    if (mock() || !store || !project || path !== project.folder || memoryBusy || (enabled && !apiKey())) return;
+    const generation = watchGeneration;
+    memoryBusy = true;
+    memoryProblem = null;
+    settingsWindow.refresh();
+    try {
+      if (enabled) {
+        const old = store.state(project.id).baseline;
+        const first = await snapshot(project.location);
+        if (generation !== watchGeneration || project !== memoryProject) return;
+        if (old) store.resume(project.id, frontier(first));
+        else store.enable(project.id, { head: first.head, roots: frontier(first) });
+      } else {
+        memoryWorker?.stop();
+        store.disable(project.id);
+      }
+      restartMemory();
+    } catch {
+      memoryProblem = 'Chirp could not change project memory. Check that the folder and local storage are available.';
+    } finally {
+      if (generation === watchGeneration) {
+        memoryBusy = false;
+        settingsWindow.refresh();
+      }
+    }
+  }
+
+  function restartMemory() {
+    memoryWorker?.stop();
+    memoryWorker = null;
+    const project = memoryProject;
+    const store = memoryStore;
+    const key = apiKey();
+    if (!project || !store || !key || mock() || settings.paused || !store.state(project.id).enabled) return;
+    const client = new SarvamClient(key);
+    const worker: MemoryWorker = new MemoryWorker({
+      store, project: project.id, location: project.location, client,
+      language: () => settings.language, changed: () => settingsWindow.refresh(),
+      question: (q, signal) => presentMemoryQuestion(q, store, project, worker, client, signal),
+    });
+    memoryWorker = worker;
+    worker.wake();
+  }
+
+  async function presentMemoryQuestion(q: MemoryQuestion, store: MemoryStore, project: NonNullable<typeof memoryProject>,
+    worker: MemoryWorker, client: SarvamClient, signal: AbortSignal) {
+    if (worker !== memoryWorker || !controller.canInterrupt) return;
+    const timing = settings.storeFor(project.folder);
+    const previous = timing.get();
+    const at = Date.now();
+    const cooldown = PACE[settings.prefs.often].question * 60_000;
+    if ([previous.lastQuestionAt, previous.lastNudgeAt].some((last) => last !== null && Math.abs(at - last) < cooldown)) return;
+    timing.set({ ...previous, lastQuestionAt: at, lastNudgeAt: at });
+    const speech = settings.prefs.voice
+      ? await client.tts(q.text, settings.language === 'hinglish' ? 'hi-IN' : 'en-IN', undefined, signal).catch(() => null)
+      : null;
+    if (worker !== memoryWorker || !controller.canInterrupt || !store.questionShown(project.id, q.id)) return;
+    controller.onQuestion({
+      moment: { kind: 'logged' }, line: q.text, speech,
+      memory: { id: q.id, commit: q.commit, skip: () => store.questionSkipped(project.id, q.id) },
+    });
+  }
+
   /** (Re)starts the watcher from the current settings. */
   function watch() {
+    const generation = ++watchGeneration;
+    memoryWorker?.stop();
+    memoryWorker = null;
     nudger?.stop();
     nudger?.removeAllListeners();
     nudger = null;
     lastProblem = null;
     const folder = settings.folder;
-    if (folder) diary = new Diary(Diary.fileFor(data, folder));
+    if (diaryFolder !== folder) {
+      if (controller.state.view === 'ask') controller.hide();
+      diaryFolder = folder;
+      diary = new Diary(folder ? Diary.fileFor(data, folder) : null);
+      memoryProject = null;
+      memoryBusy = false;
+      memoryProblem = null;
+    }
+    if (folder && !forcedMock) void prepareMemory(folder, generation);
     if (folder && isSetUp()) {
-      nudger = new Nudger({ repoPath: folder, brain, language: () => settings.language, store: settings.storeFor(folder), moments: () => diary.waiting().length, 
+      nudger = new Nudger({ repoPath: folder, brain, language: () => settings.language, store: settings.storeFor(folder), moments: () => diary.waiting().length,
+        checkpoint: () => memoryWorker?.wake(),
+        semanticQuestions: () => memoryWorker !== null,
         voice: () => settings.prefs.voice, pushy: () => settings.prefs.pushy,
         // Sample text costs nothing, so there every commit can count.
         pace: () => { const p = PACE[settings.prefs.often]; const m = noCooldown || mock() ? 0 : 60_000; return { question: p.question * m, nudge: p.nudge * m }; },
@@ -345,13 +490,18 @@ async function start() {
         void ask(q);
       });
       nudger.on('glimpse', () => studio.hold());
-      nudger.on('moment', (moment) => void candid(moment).then((clip) => controller.shelve({ moment, clip })));
+      nudger.on('moment', (moment) => void candid(moment).then((clip) => {
+        if (generation === watchGeneration) controller.shelve({ moment, clip });
+        else if (clip) binClip(clip);
+      }));
       nudger.on('nudge', (n) => {
         nudged = true;
         lastProblem = null;
         updateTray();
         // Taken before the penguin appears, while the user's work is still in front.
-        void (settings.screenshots ? camera.screen() : Promise.resolve(null)).then((shot) => controller.onNudge(n, shot));
+        void (settings.screenshots ? camera.screen() : Promise.resolve(null)).then((shot) => {
+          if (generation === watchGeneration) controller.onNudge(n, shot);
+        });
       });
       nudger.on('problem', (e) => {
         lastProblem = e;
@@ -374,8 +524,10 @@ async function start() {
 
   /** Silent, because the user is about to speak. */
   async function tell() {
+    const selected = folder();
     const moment: Moment = { kind: 'logged' };
     const { text } = await brain().ask(moment, '', settings.language);
+    if (selected !== folder()) return;
     controller.onQuestion({ moment, line: text, speech: null });
   }
 
@@ -459,7 +611,12 @@ async function start() {
 
   let quitting = false;
   app.on('before-quit', () => { quitting = true; });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); nudger?.stop(); show?.stop(); badge.off(); studio.close(); });
+  app.on('will-quit', () => {
+    ++watchGeneration;
+    memoryWorker?.stop();
+    memoryStore?.close();
+    globalShortcut.unregisterAll(); nudger?.stop(); show?.stop(); badge.off(); studio.close();
+  });
   perch.win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault(); // Alt+F4 puts the penguin away; Quit is in the tray menu.

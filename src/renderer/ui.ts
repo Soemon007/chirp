@@ -433,7 +433,17 @@ function tour(): Child[] {
   ];
 }
 
-const FOLDER = '<svg viewBox="0 0 64 52" width="64" height="52" aria-hidden="true"><path d="M2 48V8q0-5 5-5h17q3 0 5 2l4 5h24q5 0 5 5v33z" fill="#b93a18"/><path d="M0 20q0-4 4-4h56q4 0 4 4v26q0 5-5 5H5q-5 0-5-5z" fill="#f2703f"/><path d="M0 34h64v12q0 5-5 5H5q-5 0-5-5z" fill="#cf4a20"/></svg>';
+const FOLDER = `<svg viewBox="0 0 64 52" width="64" height="52" aria-hidden="true">
+  <defs>
+    <linearGradient id="folder-body" x2="0" y2="1">
+      <stop offset="0" stop-color="#364357"/>
+      <stop offset="1" stop-color="#222B3A"/>
+    </linearGradient>
+  </defs>
+  <path fill="#2D3849" d="M2 48V8q0-5 5-5h17q3 0 5 2l4 5h24q5 0 5 5v33z"/>
+  <path class="folder-strip" d="M0 20q0-4 4-4h56q4 0 4 4v14H0z"/>
+  <path fill="url(#folder-body)" d="M0 34h64v12q0 5-5 5H5q-5 0-5-5z"/>
+</svg>`;
 
 /** Asks for a folder. The whole window takes it, and the empty spot in front of the penguin shows where it goes. */
 function dropScene(s: View<'setup'>): Child[] {
