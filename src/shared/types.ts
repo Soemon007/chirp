@@ -69,7 +69,10 @@ export type Moment =
   /** The user came to tell something. */
   | { kind: 'logged' };
 
-/** One answer in the build diary, in the user's own words. */
+/** A video on this computer, either half a minute of the screen or a finished short. */
+export interface Clip { file: string; /** A small still, as a data: URL. */ poster: string; seconds: number }
+
+/** One moment in the build diary: what the user said about it, in their own words, or a clip of it, or both. */
 export interface DiaryEntry {
   id: string;
   /** ISO 8601 */
@@ -78,11 +81,13 @@ export interface DiaryEntry {
   /** What set it off, e.g. "alerts.ts, 2 h 10 min". '' when the user came by themselves. */
   evidence: string;
   question: string;
+  /** '' when there is only a clip. */
   answer: string;
   /** Short hash of the commit it belongs to. */
   commit: string | null;
   /** When a post made from it was opened. */
   postedAt: string | null;
+  clip: Clip | null;
 }
 
 export interface Recording { mimeType: string; bytes: Uint8Array }

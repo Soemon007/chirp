@@ -1,8 +1,8 @@
 {
   "name": "chirp",
   "productName": "Chirp",
-  "version": "0.1.0",
-  "description": "A small character in the Windows taskbar that notices when you ship something and gets you to post about it.",
+  "version": "0.2.0",
+  "description": "A penguin on the taskbar or Dock that asks what just happened while you build, and turns your answers into posts.",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
@@ -10,7 +10,8 @@
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --mock",
     "preview": "npm run build && electron . --preview",
-    "package:mac-preview": "npm run build && node scripts/package-mac-preview.mjs",
+    "package:mac-preview": "npm run build && node scripts/package.mjs preview",
+    "package:win": "npm run build && node scripts/package.mjs win",
     "chirp": "npm run build && node dist/cli.js",
     "smoke": "npm run build && node scripts/smoke.mjs",
     "typecheck": "tsc --noEmit",
@@ -21,10 +22,8 @@
     "@types/node": "^26.6.12",
     "electron": "^45.8.2",
     "esbuild": "^0.28.2",
+    "mediabunny": "^1.66.8",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
-  },
-  "optionalDependencies": {
-    "electron-liquid-glass": "^1.1.1"
   }
 }

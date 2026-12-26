@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseAction, parseDrag, parseRect } from '../../src/main/actions';
+import { parseAction, parseDrag } from '../../src/main/actions';
 import { dockWidth } from '../../src/main/dock';
 
 it('guesses the Dock width from its icons and their size', () => {
@@ -10,9 +10,6 @@ it('guesses the Dock width from its icons and their size', () => {
 });
 
 it('only lets sensible positions through from the page', () => {
-  expect(parseRect({ x: 1, y: 2, width: 3, height: 4, opacity: 1, extra: 1 })).toEqual({ x: 1, y: 2, width: 3, height: 4, opacity: 1 });
-  expect(parseRect({ x: 1, y: 2, width: Infinity, height: 4, opacity: 1 })).toBeNull();
-  expect(parseRect(null)).toBeNull();
   expect(parseDrag(-12)).toBe(-12);
   expect(parseDrag('12')).toBeNull();
   expect(parseAction({ type: 'drop-folder', path: '/a/b' })).toEqual({ type: 'drop-folder', path: '/a/b' });

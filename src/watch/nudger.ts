@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { basename } from 'node:path';
-import { pushiness, type ActivityContext, type Brain, type Language, type Moment, type Speech, type Tone, type Trigger } from '../shared/types';
+import { pushiness, type ActivityContext, type Brain, type Language, type Line, type Moment, type Speech, type Tone, type Trigger } from '../shared/types';
 import { collectContext, commitExists, countOwnCommits, headHash } from './git';
-import { MomentSpotter } from './moments';
+import { isResultsPath, MomentSpotter } from './moments';
 import { ProjectWatcher } from './watcher';
 
 const DEFAULT_COOLDOWN_MS = 2 * 60 * 60_000;
@@ -45,6 +45,12 @@ export interface NudgerOptions {
   moments?: () => number;
   cooldownMs?: number;
   questionCooldownMs?: number;
+  /** Read every time and wins over the two above, so that a changed setting applies at once. */
+  pace?: () => { question: number; nudge: number };
+  /** Whether to get annoyed. Read on every evaluation. */
+  pushy?: () => boolean;
+  /** Whether to speak. Read on every evaluation. */
+  voice?: () => boolean;
   /** How long a results file has to stay unchanged before Chirp asks about it. */
   settleMs?: number;
   store: { get(): NudgeStore; set(s: NudgeStore): void };
@@ -55,11 +61,12 @@ export interface NudgerOptions {
 const RANK: Record<Trigger, number> = { 'edit-burst': 0, commit: 1, forced: 2 };
 const stronger = (a: Trigger | null, b: Trigger): Trigger => (a && RANK[a] > RANK[b] ? a : b);
 
-/** Decides when to ask and when to nudge. Emits 'question', 'nudge' and 'problem'. */
-export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge]; problem: [Error] }> {
+/**
+ * Decides when to ask and when to nudge. Emits 'question', 'nudge' and 'problem', and for the replay 'moment'
+ * (worth keeping, but not asked about) and 'glimpse' (new results were just written).
+ */
+export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge]; problem: [Error]; moment: [Moment]; glimpse: [] }> {
   private readonly repoPath: string;
-  private readonly cooldownMs: number;
-  private readonly questionCooldownMs: number;
   private readonly now: () => number;
   private readonly spotter: MomentSpotter;
   /** HEAD when moments were last looked for. */
@@ -80,11 +87,15 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
   constructor(private readonly opts: NudgerOptions) {
     super();
     this.repoPath = opts.repoPath;
-    this.cooldownMs = opts.cooldownMs ?? DEFAULT_COOLDOWN_MS;
-    this.questionCooldownMs = opts.questionCooldownMs ?? QUESTION_COOLDOWN_MS;
     this.now = opts.now ?? Date.now;
     this.spotter = new MomentSpotter(opts.repoPath, (m) => void this.wonder(m), opts.settleMs, this.now);
     this.watcher = opts.watcher ?? new ProjectWatcher(opts.repoPath);
+  }
+
+  private get cooldownMs() { return this.opts.pace?.().nudge ?? this.opts.cooldownMs ?? DEFAULT_COOLDOWN_MS; }
+  private get questionCooldownMs() { return this.opts.pace?.().question ?? this.opts.questionCooldownMs ?? QUESTION_COOLDOWN_MS; }
+  private async speak(line: Line, language: Language): Promise<Speech | null> {
+    return (this.opts.voice?.() ?? true) ? this.opts.brain().speak(line, language) : null;
   }
 
   async start(): Promise<void> {
@@ -138,11 +149,15 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
     const brain = this.opts.brain();
     const language = this.opts.language?.() ?? 'hinglish';
     const line = await brain.ask(moment, basename(this.repoPath), language);
-    const speech = await brain.speak(line, language).catch(() => null);
+    const speech = await this.speak(line, language).catch(() => null);
     return { moment, line: line.text, speech };
   }
 
-  private readonly onSaved = (paths: string[]): void => this.spotter.saved(paths);
+  private readonly onSaved = (paths: string[]): void => {
+    // By the time new numbers have settled, the screen has moved on.
+    if (paths.some(isResultsPath)) this.emit('glimpse');
+    this.spotter.saved(paths);
+  };
 
   private readonly onActivity = ({ trigger }: { trigger: Trigger }): void => {
     if (trigger !== 'commit') return void this.request(trigger);
@@ -181,7 +196,10 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
     const { session } = this;
     const last = this.opts.store.get().lastQuestionAt;
     // Never negative for long: the clock may have been set back.
-    if (last !== null && Math.abs(this.now() - last) < this.questionCooldownMs) return false;
+    if (last !== null && Math.abs(this.now() - last) < this.questionCooldownMs) {
+      this.emit('moment', moment); // worth keeping, not worth another interruption
+      return false;
+    }
     const at = this.now();
     this.opts.store.set({ ...this.opts.store.get(), lastQuestionAt: at, lastNudgeAt: at });
     try {
@@ -240,11 +258,12 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
     if (!forced && !(await brain.decide(ctx)).nudge) return false;
     if (session !== this.session) return false;
 
-    const { asked, lastPostHash } = this.opts.store.get();
+    const { asked: putOff, lastPostHash } = this.opts.store.get();
+    const asked = (this.opts.pushy?.() ?? true) ? putOff : 0;
     const unposted = lastPostHash ? await countOwnCommits(this.repoPath, lastPostHash) : null;
     const tone: Tone = { language: this.opts.language?.() ?? 'hinglish', asked, unposted, moments: this.opts.moments?.() ?? 0 };
     const line = await brain.line(ctx, tone);
-    const speech = await brain.speak(line, tone.language).catch((err: unknown) => {
+    const speech = await this.speak(line, tone.language).catch((err: unknown) => {
       this.onProblem(err);
       return null;
     });

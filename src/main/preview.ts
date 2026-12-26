@@ -63,7 +63,7 @@ function context(): ActivityContext {
 }
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const isSample = (answer: string) => [...MOMENTS.map((m) => m.answer), LOGGED].some((a) => Object.values(a).includes(answer));
+export const isSample = (answer: string) => [...MOMENTS.map((m) => m.answer), LOGGED].some((a) => Object.values(a).includes(answer));
 
 /** Answers with the made-up project, or with the user's own words once they have typed some. */
 class PreviewBrain extends MockBrain {
@@ -85,6 +85,8 @@ class PreviewBrain extends MockBrain {
 
 /** Long enough to see it settle into the folder. */
 const MOVE_IN_MS = 4200;
+/** Long enough to decide about the replay too. */
+const OFFER_MS = 14_000;
 /** Long enough to see it asleep. */
 const NAP_MS = 5000;
 const AGAIN_MS = 4500;
@@ -94,12 +96,13 @@ export interface Stage {
   language(): Language;
   /** Answers in the diary that no post has used. */
   waiting(): number;
+  pushy(): boolean;
   nudge(n: Nudge): void;
   question(q: Question): void;
   asleep(): void;
 }
 
-/** Plays the whole story: the bird moves into a folder, naps, wakes up to ask about three moments, then wants a post and gets pushier each time. */
+/** Plays the whole story: the penguin moves into a folder, naps, wakes up to ask about three moments, then wants a post and gets pushier each time. */
 export class Preview {
   /** The next thing to happen: first the moments, then the nudges. */
   private scene = 0;
@@ -112,10 +115,10 @@ export class Preview {
   recentWork(): ActivityContext { return context(); }
 
   /** It has been given a folder: let it settle, fall asleep, then wake up for the first time. */
-  moveIn() {
+  moveIn(offer = false) {
     this.scene = 0;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.stage.asleep(), MOVE_IN_MS); // going to sleep calls dismissed(), which sets the alarm
+    this.timer = setTimeout(() => this.stage.asleep(), offer ? OFFER_MS : MOVE_IN_MS); // going to sleep calls dismissed(), which sets the alarm
   }
 
   /** From the menu: skip the wait, or begin again once the story is over. */
@@ -124,7 +127,7 @@ export class Preview {
     this.play();
   }
 
-  /** The user clicked the bird. */
+  /** The user clicked the penguin. */
   tell() {
     clearTimeout(this.timer);
     this.asked = LOGGED;
@@ -137,7 +140,7 @@ export class Preview {
     if (this.scene < LAST) this.timer = setTimeout(() => this.play(), this.scene === 0 ? NAP_MS : AGAIN_MS);
   }
 
-  /** A post was opened: the bird is happy, and leaves the user alone until called. */
+  /** A post was opened: the penguin is happy, and leaves the user alone until called. */
   posted() {
     clearTimeout(this.timer);
     this.scene = LAST;
@@ -162,9 +165,10 @@ export class Preview {
       this.asked = now.answer;
       return this.ask(now.moment);
     }
-    const level = (i - MOMENTS.length) as Nudge['level'];
+    const many = i - MOMENTS.length;
+    const level = (this.stage.pushy() ? many : 0) as Nudge['level'];
     const ctx = context();
-    const line = fallbackLine(ctx, { language: this.stage.language(), asked: level, unposted: COUNTS[level]!, moments: this.stage.waiting() });
+    const line = fallbackLine(ctx, { language: this.stage.language(), asked: level, unposted: COUNTS[many]!, moments: this.stage.waiting() });
     this.stage.nudge({ ctx, line: line.text, speech: null, standIn: this.voice(line), level });
   }
 }

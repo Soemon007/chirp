@@ -1,17 +1,22 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { DiaryEntry } from '../shared/types';
+import type { Clip, DiaryEntry } from '../shared/types';
 
 const text = (v: unknown): v is string => typeof v === 'string';
 
+function parseClip(raw: unknown): Clip | null {
+  const c = raw as Partial<Clip> | null | undefined;
+  return c && text(c.file) && text(c.poster) && typeof c.seconds === 'number' ? { file: c.file, poster: c.poster, seconds: c.seconds } : null;
+}
+
 function parse(raw: unknown): DiaryEntry[] {
   if (!Array.isArray(raw)) return [];
-  return raw.flatMap((e) => (e && text(e.id) && text(e.at) && text(e.answer) && e.answer.trim() ? [{
+  return raw.flatMap((e) => (e && text(e.id) && text(e.at) && text(e.answer) && (e.answer.trim() || parseClip(e.clip)) ? [{
     id: e.id, at: e.at, answer: e.answer,
     kind: ['struggle', 'reverted', 'results'].includes(e.kind) ? e.kind : 'logged',
     evidence: text(e.evidence) ? e.evidence : '', question: text(e.question) ? e.question : '',
-    commit: text(e.commit) ? e.commit : null, postedAt: text(e.postedAt) ? e.postedAt : null,
+    commit: text(e.commit) ? e.commit : null, postedAt: text(e.postedAt) ? e.postedAt : null, clip: parseClip(e.clip),
   }] : []));
 }
 
@@ -38,11 +43,11 @@ export class Diary {
   /** Oldest first. */
   all(): DiaryEntry[] { return this.entries.map((e) => ({ ...e })); }
 
-  /** What no post has been made from yet. */
-  waiting(): DiaryEntry[] { return this.all().filter((e) => !e.postedAt); }
+  /** The answers no post has been made from yet. */
+  waiting(): DiaryEntry[] { return this.all().filter((e) => e.answer.trim() && !e.postedAt); }
 
-  add(e: Pick<DiaryEntry, 'kind' | 'evidence' | 'question' | 'answer' | 'commit'>) {
-    this.entries.push({ ...e, id: randomUUID(), at: new Date().toISOString(), postedAt: null });
+  add(e: Pick<DiaryEntry, 'kind' | 'evidence' | 'question' | 'answer' | 'commit'> & { clip?: Clip | null }) {
+    this.entries.push({ ...e, clip: e.clip ?? null, id: randomUUID(), at: new Date().toISOString(), postedAt: null });
     this.save();
   }
 

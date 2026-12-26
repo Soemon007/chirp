@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityContext, Brain, Tone, Trigger } from '../../src/shared/types';
-import { EMPTY_STORE, Nudger, type Nudge, type NudgeStore, type Question } from '../../src/watch/nudger';
+import { EMPTY_STORE, Nudger, type Nudge, type NudgerOptions, type NudgeStore, type Question } from '../../src/watch/nudger';
 import type { ProjectWatcher } from '../../src/watch/watcher';
 import { sleep, TestRepo } from './helpers';
 
@@ -16,7 +16,7 @@ class FakeWatcher extends EventEmitter {
 const active: Nudger[] = [];
 afterEach(() => active.splice(0).forEach((n) => n.stop()));
 
-async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: number; state?: Partial<NudgeStore>; start?: boolean } = {}) {
+async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: number; state?: Partial<NudgeStore>; start?: boolean; options?: Partial<NudgerOptions> } = {}) {
   let state: NudgeStore = { ...EMPTY_STORE, ...over.state };
   const decided: ActivityContext[] = [];
   const tones: Tone[] = [];
@@ -33,7 +33,7 @@ async function setup(r: TestRepo, over: { brain?: Partial<Brain>; cooldownMs?: n
   const watcher = new FakeWatcher();
   const n = new Nudger({
     repoPath: r.path, brain: () => brain, cooldownMs: over.cooldownMs ?? 60_000,
-    store: { get: () => state, set: (s) => void (state = s) }, watcher: watcher as unknown as ProjectWatcher,
+    store: { get: () => state, set: (s) => void (state = s) }, watcher: watcher as unknown as ProjectWatcher, ...over.options,
   });
   active.push(n);
   const nudges: Nudge[] = [];
@@ -203,5 +203,24 @@ describe('Nudger', () => {
     t.n.stop();
     await done;
     expect(t.nudges).toHaveLength(0);
+  });
+
+  it('follows settings that change while it runs', async () => {
+    const r = new TestRepo();
+    r.commit('old');
+    let minutes = 60;
+    const speak = vi.fn(async () => null);
+    const t = await setup(r, { brain: { speak }, state: { asked: 3, lastNudgeAt: Date.now() }, options: { pace: () => ({ question: 0, nudge: minutes * 60_000 }), pushy: () => false, voice: () => false } });
+    r.commit('new');
+    t.watcher.fire('commit');
+    await sleep(400);
+    expect(t.nudges).toHaveLength(0);
+    minutes = 0;
+    r.commit('newer');
+    t.watcher.fire('commit');
+    await vi.waitFor(() => expect(t.nudges).toHaveLength(1), 3000);
+    expect(t.nudges[0]!.level).toBe(0);
+    expect(t.tones[0]!.asked).toBe(0);
+    expect(speak).not.toHaveBeenCalled();
   });
 });

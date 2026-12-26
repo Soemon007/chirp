@@ -1,40 +1,32 @@
-import type { NestView, UiState } from '../shared/ipc';
-import type { DiaryEntry, Language, Platform, PostText } from '../shared/types';
+import { clipUrl, type NestView, type UiState } from '../shared/ipc';
+import type { Clip, DiaryEntry, Language, Platform, PostText } from '../shared/types';
+import { DEFAULTS, keysLabel } from '../shared/prefs';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
 import { Bird, type Mood } from './bird';
+import { Shape } from './shape';
+import { h, type Child, type Props } from './dom';
 import { MAX_SECONDS, Recorder } from './recorder';
+import { STOPS } from './tour';
 
 const NAME: Record<Platform, string> = { x: 'X', linkedin: 'LinkedIn' };
 const LIMIT: Record<Platform, number> = { x: X_LIMIT, linkedin: 3000 };
 const LANGUAGE: Record<Language, string> = { hinglish: 'Hinglish', english: 'English' };
 const isMac = navigator.userAgent.includes('Macintosh');
 const PASTE = isMac ? 'Cmd+V' : 'Ctrl+V';
-const HOTKEY = isMac ? 'Cmd+Shift+Y' : 'Ctrl+Shift+Y';
 
 const bubble = document.getElementById('bubble')!;
 const bird = new Bird(document.getElementById('bird')!);
+const shape = new Shape(bubble);
 const perch = document.getElementById('perch')!;
+const dot = document.getElementById('dot') as HTMLButtonElement;
 const chirp = window.chirp;
-let nest: NestView = { name: null, nap: false, sink: 0, glass: 0 };
-
-type Child = Node | string | false | null | undefined;
-type Props = Record<string, unknown> & { class?: string; onclick?: (e: MouseEvent) => void };
-
-/** Text only ever enters as text nodes, so commit messages cannot inject markup. */
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'class') el.className = String(v);
-    else if (k.includes('-') || k === 'role') el.setAttribute(k, String(v));
-    else (el as unknown as Record<string, unknown>)[k] = v;
-  }
-  for (const kid of kids) if (kid) el.append(kid);
-  return el;
-}
+let nest: NestView = { name: null, nap: false, sink: 0, replay: 'off', look: DEFAULTS, pose: false };
 
 const button = (label: string, cls: string, onclick: () => void, props: Props = {}) =>
   h('button', { type: 'button', class: cls, onclick, ...props }, label);
+
+const hotkey = () => keysLabel(nest.look.tellKeys, isMac);
 
 const sample = (mock: boolean) =>
   mock && h('span', { class: 'sample', title: 'Running without Sarvam. Everything here is sample text.' }, 'sample');
@@ -44,6 +36,16 @@ const closeButton = () => {
   b.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg>';
   return b;
 };
+
+// ---- clips -------------------------------------------------------------
+
+/** A silent loop of the clip. It can be dragged out of the bubble like a file. */
+function player(clip: Clip, cls = ''): HTMLElement {
+  const video = h('video', { src: clipUrl(clip.file), poster: clip.poster, muted: true, loop: true, autoplay: true, playsInline: true, draggable: false });
+  return h('div', { class: `clip ${cls}`, draggable: true, title: 'Drag it into a post', ondragstart: (e: DragEvent) => { e.preventDefault(); chirp.send({ type: 'clip-drag', file: clip.file }); } }, video);
+}
+const inFolder = (clip: Clip) => button(isMac ? 'Show in Finder' : 'Show in folder', 'link', () => chirp.send({ type: 'clip-show', file: clip.file }));
+const seconds = (clip: Clip) => `${Math.max(1, Math.round(clip.seconds))} seconds`;
 
 // ---- views -------------------------------------------------------------
 
@@ -162,6 +164,8 @@ function ask(s: View<'ask'>): Child[] {
   const top = [
     h('div', { class: 'row head' }, s.evidence && h('span', { class: 'evidence' }, s.evidence), sample(s.mock), h('span', { class: 'gap' }), closeButton()),
     h('p', { class: 'line', role: 'status' }, s.line),
+    s.clip && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, `The last ${seconds(s.clip)} of your screen.`),
+      h('div', { class: 'row' }, button('Delete clip', 'link', () => chirp.send({ type: 'clip-remove' }))))),
   ];
 
   if (mine.recorder) {
@@ -216,6 +220,13 @@ function when(iso: string): string {
   return `${at.toDateString() === new Date().toDateString() ? 'Today' : day.format(at)}, ${clockTime.format(at)}`;
 }
 
+/** The still first; it only plays when asked, so a long diary stays calm. */
+function reelRow(clip: Clip): HTMLElement {
+  const play = h('button', { type: 'button', class: 'thumb', 'aria-label': 'Play the clip', onclick: () => { row.classList.add('big'); play.replaceWith(player(clip)); } }, h('img', { src: clip.poster, alt: '' }));
+  const row = h('div', { class: 'picture' }, play, h('div', { class: 'about' }, h('span', {}, `${seconds(clip)} of your screen`), h('div', { class: 'row' }, inFolder(clip))));
+  return row;
+}
+
 function diary(s: View<'diary'>): Child[] {
   const entry = (e: DiaryEntry) => {
     const remove = button('Delete', 'link quiet', () => {
@@ -227,15 +238,46 @@ function diary(s: View<'diary'>): Child[] {
     return h('li', { class: `entry ${e.kind}` },
       h('div', { class: 'row' }, h('span', { class: 'quiet when' }, when(e.at)), e.evidence && h('span', { class: 'evidence', title: e.evidence }, e.evidence), h('span', { class: 'gap' }),
         e.postedAt ? h('span', { class: 'quiet' }, 'posted') : false, remove),
-      h('p', { class: 'quiet asked' }, e.question),
-      h('p', { class: 'answer' }, e.answer));
+      e.question && h('p', { class: 'quiet asked' }, e.question),
+      e.answer && h('p', { class: 'answer' }, e.answer),
+      e.clip && reelRow(e.clip));
   };
   return [
     h('div', { class: 'row head' }, h('p', { class: 'title' }, 'Build diary'), h('span', { class: 'gap' }), closeButton()),
     s.entries.length ? h('ul', { class: 'entries', tabIndex: 0, 'aria-label': 'Entries, newest first' }, ...s.entries.map(entry))
       : h('p', { class: 'body' }, "Nothing yet. I'll ask when something happens, or click me to tell me yourself."),
-    h('div', { class: 'row foot' }, h('span', { class: 'hint' }, 'Kept on this computer, outside your project.'), h('span', { class: 'gap' }),
+    h('div', { class: 'row foot' }, h('span', { class: 'hint' }, s.clips ? 'Only on this computer.' : 'Kept on this computer, outside your project.'), h('span', { class: 'gap' }),
+      s.clips > 0 && button('Make a short', 'secondary tall', () => chirp.send({ type: 'make-short' })),
       s.waiting > 0 && button('Write a post', 'primary', () => chirp.send({ type: 'write-post' }))),
+  ];
+}
+
+function replay(s: View<'replay'>): Child[] {
+  const top = (text: string) => h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, text), h('span', { class: 'gap' }), closeButton());
+  if (s.state === 'on') {
+    return [top(`I've got the last ${nest.look.clipSeconds} seconds.`), h('p', { class: 'body' }, `Press ${keysLabel(nest.look.clipKeys, isMac)} when something breaks or finally works, and I'll save them. Click the red dot on my folder to pause.`)];
+  }
+  if (s.state === 'blocked') {
+    return [top('macOS wants your OK first.'), h('p', { class: 'body' }, 'Turn on Chirp under Screen & System Audio Recording, then quit and reopen me. I never record sound.'),
+      h('div', { class: 'row foot' }, button('Open settings', 'primary', () => chirp.send({ type: 'open-privacy' })))];
+  }
+  return [top(`Shall I keep the last ${nest.look.clipSeconds} seconds of your screen?`),
+    h('p', { class: 'body' }, 'Then you can save a moment after it happened. Everything older is forgotten, and clips stay on this computer.'),
+    h('div', { class: 'row foot' }, button('Turn on', 'primary', () => chirp.send({ type: 'replay-on' })), h('span', { class: 'gap' }), button('Not now', 'plain', () => chirp.send({ type: 'close' })))];
+}
+
+function filming(s: View<'filming'>): Child[] {
+  const bar = h('progress', { max: 1, value: s.part, 'aria-label': 'Making your short' });
+  return [h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, 'Cutting your short'), h('span', { class: 'gap' }), closeButton()),
+    bar, h('p', { class: 'hint' }, "You can close this. I'll come back when it's done.")];
+}
+
+function short(s: View<'short'>): Child[] {
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, `Your short: ${seconds(s.clip)}, ${s.moments} ${s.moments === 1 ? 'moment' : 'moments'}.`), h('span', { class: 'gap' }), closeButton()),
+    player(s.clip, 'upright'),
+    h('p', { class: 'hint note' }, 'Watch it to the end first. Your screen may show keys or private chats.'),
+    h('div', { class: 'row foot' }, button('Write a post', 'primary', () => chirp.send({ type: 'write-post' })), h('span', { class: 'gap' }), inFolder(s.clip)),
   ];
 }
 
@@ -336,7 +378,7 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
   area.oninput = () => { at.posts[at.language]![at.platform] = area.value; measure(); };
   area.onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) open.click(); };
 
-  const shown = s.commits.slice(0, 2);
+  const shown = s.commits.slice(0, s.clip ? 1 : 2);
   const more = s.commits.length - shown.length;
   // Heights need the element in the page.
   afterMount = () => { select(); if (!wasDraft) area.focus({ preventScroll: true }); };
@@ -345,6 +387,8 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
     h('div', { class: 'row head' }, platforms.el, languages.el, h('span', { class: 'gap' }), closeButton()),
     area,
     picturePart(s),
+    s.clip && !s.choices && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, 'Watch it, then drag it into the post.'),
+      h('div', { class: 'row' }, inFolder(s.clip), button('Leave out', 'link', () => chirp.send({ type: 'clip-remove' }))))),
     !s.choices && h('div', { class: 'meta' },
       s.quotes.length > 0 && h('div', { class: 'from' }, h('span', { class: 'quiet' }, 'You said'),
         h('ul', {}, ...s.quotes.slice(-2).map((q) => h('li', { title: q }, `“${q}”`)), s.quotes.length > 2 && h('li', { class: 'quiet' }, `and ${s.quotes.length - 2} more`))),
@@ -356,49 +400,83 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
   ];
 }
 
-function setup(s: View<'setup'>): Child[] {
-  const title = (text: string) => h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, text), h('span', { class: 'gap' }), closeButton());
-  if (s.pretend) {
-    return s.folder
-      ? [title(`Cosy! I live in ${nest.name} now.`), h('p', { class: 'body' }, "I'll nap in here and wake up when you ship something.")]
-      : [
-        title("Hi, I'm Chirp. Give me a folder to live in."),
-        h('p', { class: 'body' }, 'Drop your project folder on me, or pick one.'),
-        h('div', { class: 'row foot' }, button('Choose folder', 'primary', () => chirp.send({ type: 'pick-folder' })),
-          button('Use a sample', 'secondary', () => chirp.send({ type: 'sample-folder' }))),
-        h('p', { class: 'hint note' }, isMac ? "This is a preview. I put my icon on the folder until you quit, and never read your files." : "This is a preview. I only borrow the folder's name and never open it."),
-      ];
-  }
-  const done = s.hasKey && !!s.folder && !s.error;
-  const typed = bubble.querySelector<HTMLInputElement>('#key')?.value ?? '';
+// ---- the first minutes --------------------------------------------------
 
-  const input = h('input', { id: 'key', type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'Paste your key', value: typed });
+function welcome(): Child[] {
+  afterMount = () => bubble.querySelector<HTMLElement>('button.primary')?.focus();
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, "Hi, I'm Chirp. Would you like a walkthrough?"), h('span', { class: 'gap' })),
+    h('p', { class: 'body' }, "Seven stops, about a minute. I'll show you everything I do."),
+    h('div', { class: 'row foot' }, button('Show me around', 'primary', () => chirp.send({ type: 'tour-start' })), h('span', { class: 'gap' }), button('Skip', 'plain', () => chirp.send({ type: 'tour-end' }))),
+  ];
+}
+
+let stop = 0;
+function goTo(n: number) {
+  stop = Math.min(STOPS(nest.look, isMac).length - 1, Math.max(0, n));
+  render({ view: 'tour' });
+}
+
+function tour(): Child[] {
+  const stops = STOPS(nest.look, isMac);
+  const at = stops[stop]!;
+  const last = stop === stops.length - 1;
+  const end = () => chirp.send({ type: 'tour-end' });
+  afterMount = () => bubble.querySelector<HTMLElement>('button.primary')?.focus({ preventScroll: true });
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, at.title), h('span', { class: 'gap' }), !last && button('Skip', 'link', end)),
+    at.show(),
+    at.body && h('p', { class: 'body' }, at.body),
+    h('div', { class: 'row foot' }, h('span', { class: 'stops', role: 'img', 'aria-label': `Stop ${stop + 1} of ${stops.length}` }, ...stops.map((_, i) => h('i', { class: i === stop ? 'on' : '' }))), h('span', { class: 'gap' }),
+      stop > 0 && button('Back', 'secondary tall', () => goTo(stop - 1)),
+      last ? button(nest.name === null ? 'Give me a folder' : 'Done', 'primary', end) : button('Next', 'primary', () => goTo(stop + 1))),
+  ];
+}
+
+const FOLDER = '<svg viewBox="0 0 64 52" width="64" height="52" aria-hidden="true"><path d="M2 48V8q0-5 5-5h17q3 0 5 2l4 5h24q5 0 5 5v33z" fill="#b93a18"/><path d="M0 20q0-4 4-4h56q4 0 4 4v26q0 5-5 5H5q-5 0-5-5z" fill="#f2703f"/><path d="M0 34h64v12q0 5-5 5H5q-5 0-5-5z" fill="#cf4a20"/></svg>';
+
+/** Asks for a folder. The whole window takes it, and the empty spot in front of the penguin shows where it goes. */
+function dropScene(s: View<'setup'>): Child[] {
+  const icon = h('div', { class: 'carry' });
+  icon.innerHTML = FOLDER;
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, s.change ? 'Where shall I live now?' : 'Drop your project folder on me.'), h('span', { class: 'gap' }), closeButton()),
+    h('div', { class: 'drop' }, icon, h('p', {}, h('b', { class: 'before' }, isMac ? 'Drag a folder here from Finder' : 'Drag a folder here from File Explorer'), h('b', { class: 'over' }, 'Let go, I have it!'))),
+    s.error && h('p', { class: 'problem', role: 'alert' }, s.error),
+    h('div', { class: 'row foot' }, button('Browse instead', 'secondary tall', () => chirp.send({ type: 'pick-folder' })),
+      s.pretend && button('Use a sample', 'secondary tall', () => chirp.send({ type: 'sample-folder' }))),
+    h('p', { class: 'hint note' }, s.pretend
+      ? isMac ? "This is a preview. I put my icon on the folder until you quit, and never read your files." : "This is a preview. I only borrow the folder's name and never open it."
+      : 'It needs your Git repository in it. I only look inside this folder.' + (isMac ? ' It wears my icon in Finder while I watch it.' : '')),
+  ];
+}
+
+function keyScene(s: View<'setup'>): Child[] {
+  const typed = bubble.querySelector<HTMLInputElement>('#key')?.value ?? '';
+  const input = h('input', { id: 'key', type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'Paste your Sarvam key', 'aria-label': 'Sarvam key', value: typed });
   const save = () => { if (input.value.trim()) chirp.send({ type: 'save-key', key: input.value }); else input.focus(); };
   input.onkeydown = (e) => { if (e.key === 'Enter') save(); };
-  const field = h('div', { class: 'row' }, input, button('Save key', s.folder ? 'primary' : 'secondary', save));
-  field.hidden = s.hasKey;
-  const saved = s.hasKey && h('div', { class: 'row value' }, h('span', { class: 'path' }, 'Saved'), h('span', { class: 'gap' }),
-    button('Replace', 'secondary', () => { field.hidden = false; (saved as HTMLElement).hidden = true; input.focus(); }));
-  const pick = () => chirp.send({ type: 'pick-folder' });
-
-  afterMount = () => (s.folder && !s.hasKey ? input : bubble.querySelector<HTMLElement>('button.primary'))?.focus();
-
+  afterMount = () => input.focus();
   return [
-    h('div', { class: 'row head' },
-      h('p', { class: 'title' }, done ? `Cosy! I'll nap in ${nest.name} and wake up when you ship something.` : s.hasKey && s.folder ? 'One thing to fix first.' : "Hi, I'm Chirp. Give me your project folder and I'll tell you when it's worth a post."),
-      h('span', { class: 'gap' }), closeButton()),
-    h('div', { class: 'field' },
-      h('span', { class: 'label' }, 'Project folder'),
-      s.folder
-        ? h('div', { class: 'row value' }, h('span', { class: 'path', title: s.folder }, h('bdi', {}, s.folder)), h('span', { class: 'gap' }), button('Change', 'secondary', pick))
-        : button('Choose folder', 'primary wide', pick),
-      !s.folder && h('span', { class: 'hint' }, 'Or drop it on me. It needs your Git repository in it, and I only look inside this folder.' + (isMac ? ' It wears my icon in Finder while I watch it.' : ''))),
-    h('div', { class: 'field' },
-      h('label', { class: 'label', htmlFor: 'key' }, 'Sarvam key'),
-      saved, field,
-      !s.hasKey && h('span', { class: 'hint' }, 'Get one at dashboard.sarvam.ai. It stays on this computer.')),
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, `Cosy! Now I need a voice.`), h('span', { class: 'gap' }), closeButton()),
+    h('p', { class: 'body' }, 'Sarvam lets me listen, talk and write. The key stays on this computer.'),
+    h('div', { class: 'field' }, h('div', { class: 'row' }, input, button('Save', 'primary', save))),
     s.error && h('p', { class: 'problem', role: 'alert' }, s.error),
-    done && h('div', { class: 'row foot' }, h('span', { class: 'hint' }, `${HOTKEY} calls me any time.`), h('span', { class: 'gap' }),
+    h('div', { class: 'row foot' }, button('Get a key', 'link', () => chirp.send({ type: 'get-key' })), h('span', { class: 'gap' }), button('Try without one', 'secondary', () => chirp.send({ type: 'sample-mode' }))),
+  ];
+}
+
+function setup(s: View<'setup'>): Child[] {
+  if (!s.folder || s.change) return dropScene(s);
+  if (!s.hasKey || s.error) return keyScene(s);
+  const offer = !!s.offerReplay && h('div', { class: 'offer' }, h('p', {}, `Want clips too? I can keep the last ${nest.look.clipSeconds} seconds of your screen, so you can save a moment after it happened.`),
+    button('Turn on instant replay', 'secondary', () => chirp.send({ type: 'replay-on' })));
+  afterMount = () => bubble.querySelector<HTMLElement>('button.primary')?.focus();
+  return [
+    h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, `Cosy! I live in ${nest.name} now.`), h('span', { class: 'gap' }), closeButton()),
+    h('p', { class: 'body' }, s.sample ? "I'll nap in here. Make a commit and I'll wake up. Without a key, what I write is sample text." : "I'll nap in here and wake up when you ship something."),
+    offer,
+    !s.pretend && h('div', { class: 'row foot' }, h('span', { class: 'hint' }, `${hotkey()} calls me any time.`), h('span', { class: 'gap' }), button('Settings', 'link', () => chirp.send({ type: 'open-settings' })),
       button('Done', 'primary', () => chirp.send({ type: 'close' }))),
   ];
 }
@@ -418,6 +496,7 @@ function opened(s: View<'opened'>): Child[] {
   return [
     h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, title), h('span', { class: 'gap' }), closeButton()),
     h('p', { class: 'body' }, body),
+    s.clip && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, `Drag this into ${name}.`), h('div', { class: 'row' }, inFolder(s.clip)))),
     h('div', { class: 'row foot' },
       s.hasPicture && (s.clipboard === 'text'
         ? button('Copy screenshot', 'primary', () => chirp.send({ type: 'copy', what: 'picture' }))
@@ -439,18 +518,25 @@ function error(s: View<'error'>): Child[] {
 
 const MOOD: Record<UiState['view'], Mood> = {
   hidden: 'away', // or asleep, see below
+  welcome: 'idle', tour: 'idle',
   setup: 'idle', nudge: 'idle', ask: 'idle', saved: 'happy', diary: 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
+  replay: 'idle', filming: 'thinking', short: 'happy',
 };
 let afterMount: (() => void) | null = null;
 let current: UiState['view'] = 'hidden';
 
 function contents(s: Exclude<UiState, { view: 'hidden' }>, before: UiState['view']): Child[] {
   switch (s.view) {
+    case 'welcome': return welcome();
+    case 'tour': return tour();
     case 'setup': return setup(s);
     case 'nudge': return nudge(s);
     case 'ask': return ask(s);
     case 'saved': return saved(s);
     case 'diary': return diary(s);
+    case 'replay': return replay(s);
+    case 'filming': return filming(s);
+    case 'short': return short(s);
     case 'drafting': return drafting(s);
     case 'draft': return draft(s, before === 'draft');
     case 'opened': return opened(s);
@@ -460,13 +546,21 @@ function contents(s: Exclude<UiState, { view: 'hidden' }>, before: UiState['view
 
 function render(s: UiState) {
   const before = current;
+  const newFolder = s.view === 'setup' && !!s.folder && waiting;
   current = s.view;
+  shown = s;
+  if (s.view !== 'tour') stop = 0;
   if (s.view === 'nudge') bird.temper(s.level);
   else if (s.view !== 'hidden') bird.temper(0); // Any other answer than "Not now" cheers it up.
-  bird.mood(s.view === 'hidden' && nest.nap && nest.name !== null ? 'asleep' : MOOD[s.view]);
-  perch.classList.toggle('small', s.view === 'hidden');
-  perch.dataset.nest = nest.name === null ? 'none' : s.view === 'hidden' && !nest.nap ? 'away' : 'here';
-  waiting = s.view === 'setup' && !s.folder;
+  const at = s.view === 'tour' ? STOPS(nest.look, isMac)[stop]! : null;
+  if (at) bird.temper(at.temper ?? 0);
+  bird.mood(at ? at.mood : newFolder ? 'happy' : s.view === 'hidden' && nest.nap && nest.name !== null ? (nest.pose ? 'idle' : 'asleep') : MOOD[s.view]);
+  waiting = s.view === 'setup' && (!s.folder || !!s.change);
+  perch.classList.toggle('small', (s.view === 'hidden' && !nest.pose) || at?.mood === 'asleep');
+  perch.dataset.nest = waiting ? 'ghost' : at ? 'here' : nest.name === null ? 'none' : s.view === 'hidden' && !nest.nap ? 'away' : 'here';
+  document.getElementById('nest-name')!.textContent = waiting ? 'folder goes here' : nest.name ?? (at ? 'my-project' : '');
+  dot.hidden = at ? !at.filming : nest.replay === 'off';
+  if (at) dot.dataset.replay = 'on'; else dot.dataset.replay = nest.replay;
   if (s.view === 'nudge') bubble.dataset.level = String(s.level);
   else if (s.view !== 'hidden') delete bubble.dataset.level;
   if (s.view !== 'ask') { stopListening(); reply = null; lastAsk = null; }
@@ -476,14 +570,15 @@ function render(s: UiState) {
     // The bubble keeps its content while it shrinks away.
     bubble.classList.add('leaving');
     bubble.inert = true;
-    frost();
     hitTest();
     return;
   }
   const newQuestion = s.view === 'ask' && s.id !== reply?.id && !s.logged;
   afterMount = null;
   const kids = contents(s, before).filter((k): k is Node | string => !!k);
-  bubble.replaceChildren(...kids);
+  const page = h('div', { class: 'page' }, ...kids);
+  bubble.replaceChildren(shape.el, page);
+  shape.draw();
   bubble.dataset.view = s.view;
   bubble.classList.remove('leaving');
   bubble.inert = false;
@@ -493,36 +588,14 @@ function render(s: UiState) {
   else restart(bubble, 'changing');
   (afterMount as (() => void) | null)?.();
   if (s.view === 'ask') bird.mood(reply?.recorder ? 'listening' : s.phase === 'hearing' ? 'thinking' : 'idle');
+  if (at?.talks) void bird.say(null, 40);
   if (s.view === 'nudge' || newQuestion) {
-    if (s.standIn) bird.standIn(s.standIn.text, s.standIn.lang, s.line.length);
+    if (!nest.look.voice) void bird.say(null, s.line.length);
+    else if (s.standIn) bird.standIn(s.standIn.text, s.standIn.lang, s.line.length);
     else void bird.say(s.speech, s.line.length);
   }
-  frost();
   hitTest();
 }
-
-// ---- glass -------------------------------------------------------------
-
-let frostUntil = 0;
-let frostFrame = 0;
-
-/** Tells the frosted window where the bubble is, for as long as it may be moving. */
-function frost() {
-  if (!nest.glass) return;
-  frostUntil = performance.now() + 900;
-  cancelAnimationFrame(frostFrame);
-  let last = '';
-  const tick = () => {
-    const { x, y, width, height } = bubble.getBoundingClientRect();
-    const rect = bubble.hidden ? null : { x, y, width, height, opacity: Number(getComputedStyle(bubble).opacity) };
-    const key = JSON.stringify(rect);
-    if (key !== last) chirp.frost(rect);
-    last = key;
-    if (performance.now() < frostUntil) frostFrame = requestAnimationFrame(tick);
-  };
-  tick();
-}
-new ResizeObserver(frost).observe(bubble);
 
 function restart(el: HTMLElement, cls: string) {
   el.classList.remove('arriving', 'changing');
@@ -536,6 +609,7 @@ let pointer: { x: number; y: number } | null = null;
 let interactive = false;
 /** No folder yet: the whole window listens, because a drag never reaches a window that lets clicks through. */
 let waiting = false;
+let shown: UiState = { view: 'hidden' };
 
 function hitTest(buttons = 0) {
   // Mid-drag (selecting text) the pointer may leave the bubble; keep the window solid until release.
@@ -544,12 +618,16 @@ function hitTest(buttons = 0) {
   const on = waiting || !!el?.closest(current === 'hidden' ? '#bird svg, .nest-front' : '#bubble, #bird svg, .nest-front');
   if (on !== interactive) chirp.setInteractive((interactive = on));
 }
+// The mouse is silent during a drag, so a move means that it ended somewhere else.
+addEventListener('mousemove', () => carrying(false));
 addEventListener('mousemove', (e) => { pointer = { x: e.clientX, y: e.clientY }; hitTest(e.buttons); });
 addEventListener('mouseup', (e) => { pointer = { x: e.clientX, y: e.clientY }; hitTest(); });
 document.documentElement.addEventListener('mouseleave', (e) => { if (!e.buttons) { pointer = null; hitTest(); } });
 
 addEventListener('keydown', (e) => {
   // Half an answer is not thrown away by a stray key.
+  if (current === 'tour' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) return goTo(stop + (e.key === 'ArrowRight' ? 1 : -1));
+  if (e.key === 'Escape' && (current === 'tour' || current === 'welcome')) return chirp.send({ type: 'tour-end' });
   if (e.key === 'Escape' && current !== 'hidden' && !(current === 'ask' && (reply?.text.trim() || reply?.recorder))) chirp.send({ type: 'close' });
 });
 
@@ -569,26 +647,65 @@ addEventListener('mouseup', () => {
   grab = null;
 });
 
-const carrying = (on: boolean) => perch.classList.toggle('catch', on && waiting);
+/** Something from outside is over the window. Until there is a folder all of it counts; later only the penguin does. */
+let over = false;
+function carrying(on: boolean) {
+  if (on === over) return;
+  over = on;
+  perch.classList.toggle('catch', on);
+  bubble.classList.toggle('catch', on && waiting);
+  // Half asleep it couldn't catch anything.
+  if (current === 'hidden') { bird.mood(on ? 'idle' : 'asleep'); perch.classList.toggle('small', !on); }
+}
+const welcomes = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files') && (waiting || !!(e.target as Element | null)?.closest?.('#perch'));
 addEventListener('dragover', (e) => {
   e.preventDefault();
-  if (e.dataTransfer) e.dataTransfer.dropEffect = waiting ? 'link' : 'none';
-  carrying(true);
+  const yes = welcomes(e);
+  if (e.dataTransfer) e.dataTransfer.dropEffect = yes ? 'copy' : 'none';
+  carrying(yes);
 });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) carrying(false); });
 addEventListener('drop', (e) => {
   e.preventDefault();
   carrying(false);
   const file = e.dataTransfer?.files[0];
-  if (waiting && file) chirp.dropFolder(file);
+  if (file && welcomes(e)) chirp.dropFolder(file);
 });
 
+// A click on the dot is not a click on the penguin.
+dot.addEventListener('mousedown', (e) => e.stopPropagation());
+dot.onclick = () => chirp.send({ type: 'replay-pause' });
+
+/** The settings that are only a matter of looks and sound. */
+function follow(look: NestView['look']) {
+  const root = document.documentElement;
+  root.style.setProperty('--size', String(look.size));
+  root.style.setProperty('--nap', String(look.napSize));
+  root.style.setProperty('--text', String(look.text));
+  root.toggleAttribute('data-calm', look.calm);
+  root.toggleAttribute('data-contrast', look.contrast);
+  bird.calm = look.calm;
+  bird.volume = look.volume;
+  shape.reach(79 * (look.size / look.text));
+}
+
+/** What the folder and the sleeping penguin show, without touching the bubble. */
+function showNest() {
+  if (current === 'hidden') return render(shown);
+  if (current === 'tour') return;
+  if (!waiting) document.getElementById('nest-name')!.textContent = nest.name ?? '';
+  dot.hidden = nest.replay === 'off';
+  dot.dataset.replay = nest.replay;
+}
+
 chirp.onNest((n) => {
+  const before = nest;
   nest = n;
-  document.documentElement.style.setProperty('--sink', `${n.sink}px`);
-  document.documentElement.style.setProperty('--radius', `${n.glass || 24}px`);
-  document.body.classList.toggle('glass', n.glass > 0);
-  document.getElementById('nest-name')!.textContent = n.name;
+  follow(n.look);
+  dot.title = n.replay === 'paused' ? 'Replay paused. Click to start.' : `Keeping the last ${n.look.clipSeconds} seconds. Click to pause.`;
+  dot.setAttribute('aria-label', dot.title);
+  document.documentElement.style.setProperty('--sink', `${n.sink / n.look.size}px`);
+  if (current === 'hidden' || before.replay !== n.replay || before.name !== n.name) showNest();
 });
 chirp.onState(render);
 chirp.ready();

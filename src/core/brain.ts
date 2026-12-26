@@ -38,7 +38,7 @@ export function fallbackLine(ctx: ActivityContext, tone: Tone): Line {
   if (tone.language === 'english') {
     if (stories && level < 2) return same(`${stories === 1 ? 'One story' : `${stories} stories`} in your diary. Turn ${stories === 1 ? 'it' : 'them'} into a post?`);
     if (level >= 2 && n !== null && n > 1) {
-      return same(level === 2 ? `${n} commits, zero posts. Is this a secret mission?` : `${n} commits, zero posts. I'm a bird, not your PR team. Post it!`);
+      return same(level === 2 ? `${n} commits, zero posts. Is this a secret mission?` : `${n} commits, zero posts. I'm a penguin, not your PR team. Post it!`);
     }
     if (!subject) return same('You have been making progress here. Good time to post?');
     if (level === 0) return around(subject, ['You just finished "', '". Good time to post?']);
@@ -54,7 +54,7 @@ export function fallbackLine(ctx: ActivityContext, tone: Tone): Line {
   if (level >= 2 && n !== null && n > 1) {
     return level === 2
       ? { text: `${n} commits, zero posts. Kisi ko batana hai ya nahi?`, spoken: `${n} commits, zero posts। किसी को बताना है या नहीं?` }
-      : { text: `${n} commits, zero posts. Main bird hoon, PR team nahi. Post kar do!`, spoken: `${n} commits, zero posts। मैं bird हूँ, PR team नहीं। Post कर दो!` };
+      : { text: `${n} commits, zero posts. Main penguin hoon, PR team nahi. Post kar do!`, spoken: `${n} commits, zero posts। मैं penguin हूँ, PR team नहीं। Post कर दो!` };
   }
   if (!subject) return { text: 'Kaam toh badhiya chal raha hai. Ek post kar dein?', spoken: 'काम तो बढ़िया चल रहा है। एक post कर दें?' };
   if (level === 0) return around(subject, ['"', '" ho gaya! Post kar dein?'], ['"', '" हो गया! Post कर दें?']);

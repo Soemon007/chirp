@@ -1,5 +1,5 @@
 /**
- * Runs the real app in sample mode against a throwaway repo, commits, and follows a nudge through to the
+ * Runs the real app in sample mode, first as a new user, then against a throwaway repo, commits, and follows a nudge through to the
  * draft and the clipboard. Saves what it saw in smoke/. Stops before opening X, so nothing leaves the machine.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -31,15 +31,18 @@ git('init', '-q');
 git('config', 'user.name', 'Smoke Test');
 git('config', 'user.email', 'smoke@example.com');
 commit('Start');
-writeFileSync(join(data, 'settings.json'), JSON.stringify({ folder: repo }));
+writeFileSync(join(data, 'settings.json'), JSON.stringify({ folder: repo, replay: true }));
 
+/** CHIRP_EXE: an installed Chirp, instead of the one in this folder. */
+const installed = process.env.CHIRP_EXE;
 const root = process.platform === 'linux' && process.getuid() === 0;
-const electron = createRequire(import.meta.url)('electron');
-const app = spawn(electron, ['.', '--mock', `--remote-debugging-port=${PORT}`, `--user-data-dir=${data}`, ...(root ? ['--no-sandbox'] : [])],
-  { stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: '' } });
+const electron = installed ? null : createRequire(import.meta.url)('electron');
+const start = (profile) => spawn(installed || electron, [...(installed ? [] : ['.']), '--mock', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, ...(root ? ['--no-sandbox'] : [])],
+  { stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: '', CHIRP_CLIPS: join(work, 'clips') } });
+let app;
 
 /** The whole desktop as Windows shows it, taskbar included. */
-function desktop(name) {
+function desktop(name, check = true) {
   if (process.platform !== 'win32') return;
   const file = join(process.cwd(), out, `${name}.png`);
   execFileSync('powershell', ['-NoProfile', '-Command', `
@@ -48,21 +51,22 @@ function desktop(name) {
     $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $i.Save('${file.replaceAll("'", "''")}')
-    # Find the bird by the green folder it sits in, to check that it really stands on the taskbar.
+    # Find the penguin by the orange folder it sits in, to check that it really stands on the taskbar.
     $w = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     $left = 99999; $right = -1; $low = -1
     for ($x = [Math]::Max(0, $b.Width - 460); $x -lt $b.Width; $x += 2) { for ($y = [Math]::Max(0, $b.Height - 420); $y -lt $b.Height; $y += 2) {
       $c = $i.GetPixel($x, $y)
-      if ([Math]::Abs($c.R - 31) -lt 6 -and [Math]::Abs($c.G - 125) -lt 6 -and [Math]::Abs($c.B - 102) -lt 8) {
+      if ([Math]::Abs($c.R - 207) -lt 6 -and [Math]::Abs($c.G - 74) -lt 6 -and [Math]::Abs($c.B - 32) -lt 8) {
         $left = [Math]::Min($left, $x); $right = [Math]::Max($right, $x); $low = [Math]::Max($low, $y) } } }
-    Write-Output "Screen $($b.Width)x$($b.Height), taskbar starts at y=$($w.Bottom), bird from x=$left to x=$right, lowest at y=$low"
-    if ($right -lt 0) { Write-Error 'The bird is not on the screen'; exit 1 }
-    if ($low -ge $w.Bottom -or $low -lt $w.Bottom - 12) { Write-Error 'The bird is not standing on the taskbar'; exit 1 }`], { stdio: 'inherit' });
+    Write-Output "Screen $($b.Width)x$($b.Height), taskbar starts at y=$($w.Bottom), penguin from x=$left to x=$right, lowest at y=$low"
+    if ('${check}' -eq 'false') { exit 0 }
+    if ($right -lt 0) { Write-Error 'The penguin is not on the screen'; exit 1 }
+    if ($low -ge $w.Bottom -or $low -lt $w.Bottom - 12) { Write-Error 'The penguin is not standing on the taskbar'; exit 1 }`], { stdio: 'inherit' });
 }
 
-try {
-  const page = await until('the app', () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json())
-    .then((all) => all.find((t) => t.url.endsWith('index.html'))).catch(() => null));
+async function attach(file) {
+  const page = await until(file, () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json())
+    .then((all) => all.find((t) => t.url.endsWith(file))).catch(() => null));
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const replies = new Map();
@@ -74,14 +78,46 @@ try {
     if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? 'Page script failed');
     return result?.result?.value;
   };
-  const picture = async (name) => {
-    await sleep(900); // let the bird settle
+  const picture = async (name, check = true) => {
+    await sleep(900); // let the penguin settle
     const { result } = await call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(out, `${name}-window.png`), Buffer.from(result.data, 'base64'));
-    desktop(name);
+    desktop(name, check);
   };
   const click = (label) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('No button: ' + ${JSON.stringify(label)}); b.click(); })()`);
-  const view = (name) => until(`the ${name} view`, () => run(`document.getElementById('bubble').dataset.view === '${name}' && !document.getElementById('bubble').classList.contains('leaving')`));
+  const view = (name) => until(`the ${name} view`, () => run(`document.getElementById('bubble')?.dataset.view === '${name}' && !document.getElementById('bubble').classList.contains('leaving')`));
+  return { run, picture, click, view };
+}
+
+async function firstRun() {
+  app = start(join(work, 'new-user'));
+  const { run, picture, click, view } = await attach('index.html');
+  await view('welcome');
+  await picture('0-welcome', false);
+  await click('Show me around');
+  const stops = await run(`document.querySelectorAll('.stops i').length`);
+  for (let i = 1; i < stops; i++) await click('Next');
+  await click('Give me a folder');
+  await view('setup');
+  await picture('0-folder', false);
+  await run(`chirp.send({ type: 'open-settings' })`);
+  const settings = await attach('settings.html');
+  await until('the settings', () => settings.run(`document.querySelectorAll('.switch').length > 5 && document.querySelector('output')?.textContent === '100%'`));
+  await settings.run(`(() => { const s = document.querySelectorAll('input[type=range]')[1]; s.value = 60; s.oninput(); })()`);
+  await until('the sleeping size', () => run(`document.documentElement.style.getPropertyValue('--nap') === '0.6'`));
+  await sleep(600);
+  desktop('0-settings', false);
+  console.log(`Tour: ${stops} stops. Settings work.`);
+  const gone = new Promise((r) => app.once('exit', r));
+  app.kill();
+  await gone;
+  await sleep(1000);
+}
+
+try {
+  await firstRun();
+  app = start(data);
+  const { run, picture, click, view } = await attach('index.html');
 
   await sleep(2500); // the watcher reads HEAD before it starts looking for changes
   let last = '';
@@ -108,7 +144,7 @@ try {
   await click('English');
   if ((await run(`document.getElementById('post').value`)) === text) throw new Error('Switching to English did not change the draft');
 
-  // Undo something that was built, and the bird asks about that instead.
+  // Undo something that was built, and the penguin asks about that instead.
   await click('Hinglish');
   await run(`document.querySelector('.close').click()`);
   await sleep(700);
@@ -125,6 +161,8 @@ try {
   console.log(`Question: ${question}`);
   if (!question.startsWith('"Poll every minute" hata diya')) throw new Error('That is not about the undone work');
   await picture('4-question');
+  const plays = (what) => until(what, () => run(`(() => { const v = document.querySelector('.clip video'); return v?.readyState >= 2 && v.duration > 1 && v.duration; })()`));
+  console.log(`Clip next to the question: ${(await plays('the clip')).toFixed(1)} s`);
   await click('Type');
   await run(`(() => { const a = document.getElementById('answer'); a.value = 'Polling ne battery kha li.'; a.oninput(); })()`);
   await click('Save');
@@ -133,9 +171,16 @@ try {
   await view('draft');
   await picture('5-from-the-diary');
   if (!(await run(`document.getElementById('post').value`)).includes('Polling ne battery kha li.')) throw new Error('The answer is not in the draft');
+  await plays('the clip next to the draft');
+  await run(`chirp.send({ type: 'open-diary' })`);
+  await view('diary');
+  await click('Make a short');
+  await until('the short', () => run(`document.getElementById('bubble').dataset.view === 'short'`), 180_000);
+  console.log(`Short: ${(await plays('the short')).toFixed(1)} s`);
+  await picture('6-short');
   if (git('status', '--porcelain').toString()) throw new Error('Chirp left something in the project');
   console.log('Smoke test passed');
 } finally {
-  app.kill();
+  app?.kill();
 }
 process.exit();

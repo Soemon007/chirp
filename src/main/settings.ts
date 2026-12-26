@@ -1,10 +1,9 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { cleanPrefs, DEFAULTS, type Prefs } from '../shared/prefs';
 import type { Language } from '../shared/types';
 import type { BadgeRecord } from './badge';
 import { EMPTY_STORE, type NudgeStore } from '../watch/nudger';
-
-export const DEFAULT_SUFFIX = '@SarvamAI @SarvamForDevs #SarvamYearEndHackathon';
 
 /** The part of Electron's safeStorage we use; null when the system cannot encrypt. */
 export interface KeyVault {
@@ -12,13 +11,13 @@ export interface KeyVault {
   decrypt(cipher: string): string;
 }
 
-interface Data {
+interface Data extends Prefs {
   folder: string | null;
   paused: boolean;
-  suffix: string;
-  language: Language;
-  screenshots: boolean;
-  nap: boolean;
+  /** The tour was taken or turned down. */
+  toured: boolean;
+  /** Running without a key, because the user chose to. */
+  sample: boolean;
   spot: number | null;
   badge: BadgeRecord | null;
   encryptedKey: string | null;
@@ -40,12 +39,11 @@ function parse(raw: unknown): Data {
     };
   }
   return {
+    ...cleanPrefs(o),
     folder: typeof o.folder === 'string' && o.folder ? o.folder : null,
     paused: o.paused === true,
-    suffix: typeof o.suffix === 'string' && o.suffix.length <= 150 ? o.suffix : DEFAULT_SUFFIX,
-    language: o.language === 'english' ? 'english' : 'hinglish',
-    screenshots: o.screenshots !== false,
-    nap: o.nap !== false,
+    toured: o.toured === true,
+    sample: o.sample === true,
     spot: typeof o.spot === 'number' && o.spot >= 0 && o.spot <= 1 ? o.spot : null,
     badge: isObj(o.badge) && typeof o.badge.folder === 'string'
       ? { folder: o.badge.folder, exclude: typeof o.badge.exclude === 'string' ? o.badge.exclude : null, backup: typeof o.badge.backup === 'string' ? o.badge.backup : null }
@@ -69,6 +67,17 @@ export class Settings {
     this.data = parse(raw);
   }
 
+  get prefs(): Prefs { return cleanPrefs(this.data); }
+  /** Anything out of range is left as it was. */
+  change(prefs: Partial<Prefs>) { Object.assign(this.data, cleanPrefs(prefs, this.prefs)); this.save(); }
+  resetPrefs() { Object.assign(this.data, DEFAULTS); this.data.spot = null; this.save(); }
+
+  get toured() { return this.data.toured; }
+  set toured(v: boolean) { this.data.toured = v; this.save(); }
+
+  get sample() { return this.data.sample; }
+  set sample(v: boolean) { this.data.sample = v; this.save(); }
+
   get folder() { return this.data.folder; }
   set folder(v: string | null) { this.data.folder = v; this.save(); }
 
@@ -78,15 +87,19 @@ export class Settings {
   get language() { return this.data.language; }
   set language(v: Language) { this.data.language = v; this.save(); }
 
-  /** Whether to take a screenshot when the bird comes up. */
+  /** Whether to take a screenshot when the penguin comes up. */
   get screenshots() { return this.data.screenshots; }
   set screenshots(v: boolean) { this.data.screenshots = v; this.save(); }
 
-  /** Whether the bird stays in view, asleep, between nudges. */
+  /** Whether the penguin stays in view, asleep, between nudges. */
   get nap() { return this.data.nap; }
   set nap(v: boolean) { this.data.nap = v; this.save(); }
 
-  /** Where the user dragged the bird to, from 0 (left) to 1 (right). */
+  /** Whether to keep the last half minute of the screen. Off until the user asks for it. */
+  get replay() { return this.data.replay; }
+  set replay(v: boolean) { this.data.replay = v; this.save(); }
+
+  /** Where the user dragged the penguin to, from 0 (left) to 1 (right). */
   get spot() { return this.data.spot; }
   set spot(v: number | null) { this.data.spot = v; this.save(); }
 
