@@ -138,6 +138,8 @@ Chirp reacts to work instead of a timer. If a commit has nothing to ask about, P
 
 **Your diary.** Answers are saved with Chirp's own data on your computer, readable only by your user account. They are never in your project folder, so they can't end up in Git. When you ask for a post, the answers that haven't been used yet are sent to Sarvam. You can delete an answer in the diary.
 
+**Project memory.** Enable it for the current folder in **Settings → Project**. Chirp indexes the current committed tree and analyzes new commits, including commits made while the app is closed. Sarvam receives bounded, redacted Git excerpts and new diary answers for that project. Chirp stores the resulting history, evidence, and original answers in local SQLite. Disabling memory stops background analysis. Your diary remains available.
+
 **Your work.** For a question, Sarvam gets the project and file name, the time or the numbers in it, and the commit message. To judge and write a post it gets your commit messages, changed file names, a short diff excerpt and the start of the README. Chirp never sends whole files. It skips `.env`, key files and anything Git ignores, and replaces text that looks like a password or token. That filter works on patterns, so an unusual secret written into ordinary code could get through. Each draft has a "What was sent" line.
 
 **Your screen.** When the penguin suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the settings.

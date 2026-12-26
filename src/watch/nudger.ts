@@ -56,6 +56,8 @@ export interface NudgerOptions {
   store: { get(): NudgeStore; set(s: NudgeStore): void };
   now?: () => number;
   watcher?: Pick<ProjectWatcher, 'on' | 'off' | 'start' | 'stop'>;
+  checkpoint?: () => void;
+  semanticQuestions?: () => boolean;
 }
 
 const RANK: Record<Trigger, number> = { 'edit-burst': 0, commit: 1, forced: 2 };
@@ -161,6 +163,7 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
 
   private readonly onActivity = ({ trigger }: { trigger: Trigger }): void => {
     if (trigger !== 'commit') return void this.request(trigger);
+    this.opts.checkpoint?.();
     this.lookAgain = true;
     this.looking ??= this.lookUntilQuiet().finally(() => { this.looking = null; });
   };
@@ -184,6 +187,10 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
       this.spottedAt = await headHash(this.repoPath);
       if (this.spottedAt === since) return false;
       const moment = await this.spotter.committed(since);
+      if (moment && this.opts.semanticQuestions?.()) {
+        this.emit('moment', moment);
+        return false;
+      }
       return moment !== null && (await this.wonder(moment));
     } catch (err) {
       this.onProblem(err);

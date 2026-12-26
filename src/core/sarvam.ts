@@ -36,6 +36,7 @@ export interface ChatOptions {
   /** Ask for JSON that matches this schema. */
   schema?: { name: string; schema: object };
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface YesNoOptions {
@@ -76,6 +77,7 @@ export class SarvamClient {
         },
         o.timeoutMs ?? 60_000,
         { Authorization: `Bearer ${this.#key}` },
+        o.signal,
       );
       const choice = res?.choices?.[0];
       const content = choice?.message?.content;
@@ -101,11 +103,13 @@ export class SarvamClient {
     return p;
   }
 
-  async tts(text: string, language: 'hi-IN' | 'en-IN' = 'en-IN', timeoutMs = 15_000): Promise<Speech> {
+  async tts(text: string, language: 'hi-IN' | 'en-IN' = 'en-IN', timeoutMs = 15_000, signal?: AbortSignal): Promise<Speech> {
     const res = await this.#post(
       '/text-to-speech',
       { text, language_code: language, model: 'bulbul:v4-flash', speaker: 'ishita_enhi_companion', output_audio_codec: 'mp3' },
       timeoutMs,
+      undefined,
+      signal,
     );
     const base64: unknown = res?.audios?.[0];
     if (typeof base64 !== 'string' || !base64) throw new SarvamError('Sarvam TTS: no audio', 0, 'bad_output');
@@ -125,12 +129,13 @@ export class SarvamClient {
     return res.transcript.trim();
   }
 
-  async #post(path: string, body: object, timeoutMs: number, headers: Record<string, string> = {}): Promise<any> {
+  async #post(path: string, body: object, timeoutMs: number, headers: Record<string, string> = {}, signal?: AbortSignal): Promise<any> {
     // fetch quotes an illegal header value in its own error, so catch a mangled key before it gets there.
     if (!/^[\x21-\x7e]+$/.test(this.#key)) throw new SarvamError('Malformed API key', 403, 'bad_key');
     const doFetch = this.#fetch;
 
     for (let attempt = 0; ; attempt++) {
+      signal?.throwIfAborted();
       let status: number;
       let text: string;
       try {
@@ -139,11 +144,12 @@ export class SarvamClient {
           // fetch sets the multipart boundary itself.
           headers: { ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'api-subscription-key': this.#key, ...headers },
           body: body instanceof FormData ? body : JSON.stringify(body),
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
         });
         status = res.status;
         text = await res.text();
       } catch (e) {
+        signal?.throwIfAborted();
         const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
         throw new SarvamError(`Sarvam ${path}: ${timedOut ? 'timed out' : 'network error'}`, 0, timedOut ? 'timeout' : 'network');
       }

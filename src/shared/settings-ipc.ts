@@ -3,6 +3,7 @@ import type { Prefs } from './prefs';
 export interface SettingsView {
   prefs: Prefs;
   folder: string | null;
+  memory: { enabled: boolean; busy: boolean; issue: string | null; available: boolean };
   /** 'sample': running without a key, on purpose. */
   key: 'saved' | 'none' | 'sample';
   /** The preview has no key and no real project. */
@@ -18,6 +19,8 @@ export type SettingsAction =
   | { type: 'prefs'; prefs: Partial<Prefs> }
   | { type: 'key'; key: string }
   | { type: 'login'; on: boolean }
+  | { type: 'memory'; folder: string; enabled: boolean }
+  | { type: 'memory-retry'; folder: string }
   | { type: 'folder' | 'tour' | 'clips' | 'reset' | 'reset-spot' | 'get-key' };
 
 export interface SettingsApi {

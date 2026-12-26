@@ -12,6 +12,10 @@ export function parseSettingsAction(raw: unknown): SettingsAction | null {
   if (a.type === 'prefs') return typeof a.prefs === 'object' && a.prefs !== null ? { type: 'prefs', prefs: a.prefs } : null;
   if (a.type === 'key') return typeof a.key === 'string' && a.key.length <= 500 ? { type: 'key', key: a.key.trim() } : null;
   if (a.type === 'login') return { type: 'login', on: a.on === true };
+  if (a.type === 'memory' && typeof a.folder === 'string' && typeof a.enabled === 'boolean') {
+    return { type: 'memory', folder: a.folder, enabled: a.enabled };
+  }
+  if (a.type === 'memory-retry' && typeof a.folder === 'string') return { type: 'memory-retry', folder: a.folder };
   const plain = PLAIN.find((t) => t === a.type);
   return plain ? { type: plain } : null;
 }
