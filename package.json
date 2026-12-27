@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
-    "demo": "npm run build && electron . --mock",
+    "demo": "npm run build && electron . --demo",
     "preview": "npm run build && electron . --preview",
     "package:mac-preview": "npm run build && node scripts/package.mjs preview",
     "package:win": "npm run build && node scripts/package.mjs win",

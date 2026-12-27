@@ -8,6 +8,10 @@ const TRAILING_PUNCTUATION = /[.,!?;:'")\]}…]+$/;
 const EMOJI = /\p{Emoji_Presentation}|\uFE0F|\u20E3/u;
 const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
+export function postUrls(text: string): string[] {
+  return [...text.matchAll(URL_RE)].map((match) => match[0].replace(TRAILING_PUNCTUATION, ''));
+}
+
 /** twitter-text v3 weight ranges. */
 function weight(cp: number): number {
   return cp <= 4351 || (cp >= 8192 && cp <= 8205) || (cp >= 8208 && cp <= 8223) || (cp >= 8242 && cp <= 8247) ? 1 : 2;

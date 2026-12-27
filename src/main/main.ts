@@ -12,6 +12,8 @@ import { frontier, locate, snapshot } from '../memory/git';
 import { MemoryStore } from '../memory/store';
 import type { MemoryQuestion, ProjectLocation } from '../memory/types';
 import { MemoryWorker } from '../memory/worker';
+import { PostService } from '../posts/service';
+import { DemoPostClient, demoProject, seedDemoPosts } from '../posts/demo';
 import type { Look } from '../shared/ipc';
 import { cleanPrefs, keysLabel, PACE, type Prefs } from '../shared/prefs';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
@@ -35,7 +37,8 @@ import { Studio } from './studio';
 import { PerchWindow } from './window';
 
 /** Shows the character on its own with made-up content: no key, folder or commits. The packaged preview sets this in its package.json. */
-const preview = process.argv.includes('--preview') || JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).preview === true;
+const demo = process.argv.includes('--demo');
+const preview = demo || process.argv.includes('--preview') || JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).preview === true;
 const forcedMock = preview || process.argv.includes('--mock');
 /** Filming aid: every commit can nudge, instead of one nudge per couple of hours. */
 const noCooldown = process.argv.includes('--no-cooldown');
@@ -83,7 +86,7 @@ async function start() {
   };
 
   /** The preview only borrows a folder's name, so it is kept apart from the real setting. */
-  let pretendFolder: string | null = null;
+  let pretendFolder: string | null = demo ? demoProject : null;
   const folder = () => (preview ? pretendFolder : settings.folder);
   const setup = () => ({ hasKey: mock() || !!apiKey(), ...(mock() && !forcedMock ? { sample: true } : {}), folder: folder(), ...(preview ? { pretend: true } : {}), ...(settings.replay ? {} : { offerReplay: true }) });
   const isSetUp = () => { const s = setup(); return s.hasKey && !!s.folder; };
@@ -113,11 +116,18 @@ async function start() {
   const perch = new PerchWindow(settings.spot, await readDockWidth(), (spot) => { settings.spot = spot; settingsWindow.refresh(); }, look());
   const data = app.getPath('userData');
   mkdirSync(data, { recursive: true });
+  let demoPosts: PostService | null = null;
+  if (demo) {
+    const store = (memoryStore = new MemoryStore(':memory:'));
+    const id = seedDemoPosts(store);
+    diary = new MemoryDiary(store, id, join(data, 'diary-posters'), [], () => {});
+    demoPosts = new PostService(store, id, new DemoPostClient(), '#BuildInPublic');
+  }
   const folderPicture = join(data, 'folder.png');
   writeFileSync(folderPicture, readFileSync(join(__dirname, 'renderer', 'assets', 'folder.png')));
   const badge = new Badge({ get: () => settings.badge, set: (r) => { settings.badge = r; } }, folderPicture, join(data, 'icons'));
 
-  const reel = new Reel(process.env.CHIRP_CLIPS ?? join(app.getPath('videos'), 'Chirp'));
+  const reel = new Reel(process.env.CHIRP_CLIPS ?? (demo ? join(data, 'clips') : join(app.getPath('videos'), 'Chirp')));
   const project = () => basename(folder() ?? '') || 'project';
   let replayPaused = false;
   const showDot = (saved = false) => perch.replay(!settings.replay || !folder() ? 'off' : saved ? 'saved' : studio.keeping ? 'on' : 'paused');
@@ -216,6 +226,15 @@ async function start() {
   let nudged = false;
 
   const controller = new Controller({
+    posts: () => {
+      if (demoPosts) return demoPosts;
+      const project = memoryProject;
+      const store = memoryStore;
+      const key = apiKey();
+      if (!project || !store || !key || mock()) return null;
+      return new PostService(store, project.id, new SarvamClient(key), settings.suffix,
+        () => settings.folder === project.folder && memoryProject?.id === project.id && apiKey() === key);
+    },
     push: (s) => { perch.push(s); if (s.view === 'hidden' && isSetUp()) show?.dismissed(); },
     brain,
     redact: redactContext,
@@ -626,13 +645,21 @@ async function start() {
   if (show) {
     updateTray();
     settle(); // takes the icon off a folder that a crash left behind
-    if (settings.toured) controller.showSetup(); else controller.showTour('welcome');
+    if (demo) void controller.writePost();
+    else if (settings.toured) controller.showSetup();
+    else controller.showTour('welcome');
     return;
   }
   settle();
   watch();
   if (!settings.toured && !isSetUp()) controller.showTour('welcome');
   else if (!isSetUp()) controller.showSetup();
+}
+
+if (demo && !process.argv.some((arg) => arg === '--user-data-dir' || arg.startsWith('--user-data-dir='))) {
+  const profile = join(app.getPath('appData'), 'Chirp Demo');
+  mkdirSync(profile, { recursive: true });
+  app.setPath('userData', profile);
 }
 
 if (!app.requestSingleInstanceLock()) {
