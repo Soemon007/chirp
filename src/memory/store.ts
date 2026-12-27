@@ -105,9 +105,10 @@ export class MemoryStore {
     });
   }
 
-  aspects(project: string): Aspect[] {
+  aspects(project: string, includePaths = true): Aspect[] {
     const paths = new Map<string, string[]>();
-    for (const row of this.all('SELECT aspect_id, path FROM aspect_files WHERE project_id=? AND active=1 ORDER BY path', project)) {
+    const mappings = includePaths ? this.all('SELECT aspect_id, path FROM aspect_files WHERE project_id=? AND active=1 ORDER BY path', project) : [];
+    for (const row of mappings) {
       const id = String(row.aspect_id);
       const list = paths.get(id) ?? [];
       list.push(String(row.path));
@@ -343,6 +344,10 @@ export class MemoryStore {
       const row = this.get('SELECT event_id FROM conversations WHERE project_id=? AND id=?', project, id);
       if (!row) return;
       this.run('INSERT OR IGNORE INTO forgotten_entries VALUES(?,?)', id, project);
+      this.run(`DELETE FROM story_candidates WHERE project_id=? AND id IN (
+        SELECT story_id FROM post_plans WHERE project_id=? AND EXISTS (
+          SELECT 1 FROM json_each(post_plans.dependencies, '$.conversationIds') WHERE value=?
+        ))`, project, project, id);
       this.run('DELETE FROM development_events WHERE project_id=? AND id=?', project, String(row.event_id));
     });
   }
@@ -416,6 +421,9 @@ export class MemoryStore {
           }
           this.run('INSERT INTO claim_revisions VALUES(?,?,?,?,?,?,?,?)', randomUUID(), project, String(q.event_id),
             String(q.claim_id), kind, id, JSON.stringify(payload), now());
+          this.run(`UPDATE post_plans SET stale=1 WHERE project_id=? AND EXISTS (
+            SELECT 1 FROM json_each(post_plans.dependencies, '$.sourceIds') WHERE value=?
+          )`, project, String(q.claim_id));
         }
       }
       const at = now();
@@ -437,7 +445,7 @@ export class MemoryStore {
     };
   }
 
-  events(project: string, filter: { from?: string; to?: string; aspectIds?: string[]; limit?: number } = {}): StoredEvent[] {
+  events(project: string, filter: { from?: string; to?: string; aspectIds?: string[]; eventIds?: string[]; limit?: number; oldest?: boolean; includePaths?: boolean } = {}): StoredEvent[] {
     const ids = filter.aspectIds ?? [];
     const where = ['e.project_id=?'];
     const args: SQLInputValue[] = [project];
@@ -447,11 +455,101 @@ export class MemoryStore {
       where.push('EXISTS(SELECT 1 FROM event_aspects a WHERE a.event_id=e.id AND a.aspect_id IN (' + ids.map(() => '?').join(',') + '))');
       args.push(...ids);
     }
+    if (filter.eventIds?.length) {
+      where.push('e.id IN (' + filter.eventIds.map(() => '?').join(',') + ')');
+      args.push(...filter.eventIds);
+    }
     const limit = filter.limit === undefined ? '' : ' LIMIT ?';
     if (filter.limit !== undefined) args.push(Math.max(0, Math.floor(filter.limit)));
-    const aspects = new Map(this.aspects(project).map((aspect) => [aspect.id, aspect]));
-    return this.all('SELECT e.* FROM development_events e WHERE ' + where.join(' AND ') + ' ORDER BY e.occurred_at DESC,e.id' + limit, ...args)
+    const aspects = new Map(this.aspects(project, filter.includePaths).map((aspect) => [aspect.id, aspect]));
+    const order = filter.oldest ? ' ASC' : ' DESC';
+    return this.all('SELECT e.* FROM development_events e WHERE ' + where.join(' AND ') + ' ORDER BY e.occurred_at' + order + ',e.id' + limit, ...args)
       .map((row) => this.readEvent(project, row, aspects));
+  }
+
+  postEvents(project: string, filter: Parameters<MemoryStore['events']>[1] = {}) {
+    return this.events(project, { ...filter, includePaths: false });
+  }
+
+  postCoverage(project: string) {
+    const row = this.get('SELECT min(occurred_at) AS first,max(occurred_at) AS last FROM development_events WHERE project_id=?', project);
+    return row?.first ? { from: String(row.first), to: String(row.last) } : null;
+  }
+
+  postAspectRollup(project: string, aspect: string, choose: () => string[]) {
+    const revision = JSON.stringify(this.get(`SELECT count(*) AS total,max(e.rowid) AS latest,
+      (SELECT max(r.rowid) FROM claim_revisions r JOIN event_aspects a ON a.event_id=r.event_id
+        WHERE a.project_id=? AND a.aspect_id=?) AS revision
+      FROM event_aspects a JOIN development_events e ON e.id=a.event_id
+      WHERE a.project_id=? AND a.aspect_id=?`, project, aspect, project, aspect));
+    const cached = this.get('SELECT event_ids FROM post_aspect_rollups WHERE project_id=? AND aspect_id=? AND revision=?', project, aspect, revision);
+    if (cached) return json<string[]>(cached.event_ids);
+    const ids = choose();
+    this.run(`INSERT INTO post_aspect_rollups VALUES(?,?,?,?)
+      ON CONFLICT(project_id,aspect_id) DO UPDATE SET revision=excluded.revision,event_ids=excluded.event_ids`,
+      project, aspect, revision, JSON.stringify(ids));
+    return ids;
+  }
+
+  postRelations(project: string, event: string, limit = 12) {
+    return this.all("SELECT id,event_id,target_id,kind,status,evidence FROM event_relations WHERE project_id=? AND (event_id=? OR target_id=?) AND status<>'rejected' ORDER BY id LIMIT ?",
+      project, event, event, limit).map((r) => ({ id: String(r.id), from: String(r.event_id), to: String(r.target_id),
+        kind: String(r.kind), status: String(r.status), evidenceIds: json<string[]>(r.evidence) }));
+  }
+
+  postReflections(project: string, event: string) {
+    return this.all('SELECT id,entry FROM conversations WHERE project_id=? AND event_id=? ORDER BY occurred_at LIMIT 4',
+      project, event).flatMap((row) => {
+      const entry = json<DiaryEntry>(row.entry);
+      return entry.answer.trim() ? [{ id: String(row.id), text: entry.answer, at: entry.at }] : [];
+    });
+  }
+
+  addPostContext(project: string, text: string) {
+    const previous = this.get(`SELECT event_id FROM conversations WHERE project_id=?
+      AND json_extract(entry,'$.question')='Context for a post' AND json_extract(entry,'$.answer')=? LIMIT 1`, project, text);
+    if (previous) return String(previous.event_id);
+    const at = now();
+    const id = randomUUID();
+    this.saveDiary(project, { id, at, kind: 'logged', answer: text, evidence: '', question: 'Context for a post',
+      postedAt: null, clip: null, commit: null }, null, false);
+    return String(this.get('SELECT event_id FROM conversations WHERE project_id=? AND id=?', project, id)!.event_id);
+  }
+
+  postReplaced(project: string, event: string) {
+    return !!this.get("SELECT id FROM event_relations WHERE project_id=? AND target_id=? AND kind='replaces' AND status<>'rejected' LIMIT 1", project, event);
+  }
+
+  savePostPlan(project: string, category: string, scope: unknown, plan: unknown, dependencies: unknown,
+    fingerprint: string, score: number, eventIds: string[]) {
+    const id = randomUUID();
+    this.transaction(() => {
+      this.run('INSERT INTO story_candidates VALUES(?,?,?,?,?,?)', id, project, category, JSON.stringify(scope), score, fingerprint);
+      for (const event of new Set(eventIds)) this.run('INSERT INTO story_events(project_id,story_id,event_id) VALUES(?,?,?)', project, id, event);
+      this.run('INSERT INTO post_plans(id,project_id,story_id,created_at,version,payload,dependencies) VALUES(?,?,?,?,?,?,?)',
+        id, project, id, now(), '1.0', JSON.stringify(plan), JSON.stringify(dependencies));
+    });
+    return id;
+  }
+
+  savePostDraft(project: string, plan: string, platform: string, language: string, text: string, validation: unknown) {
+    this.run('INSERT INTO post_drafts VALUES(?,?,?,?,?,?,?,?)', randomUUID(), project, plan, now(), platform, language, text, JSON.stringify(validation));
+  }
+
+  markPostStale(project: string, plan: string) {
+    this.run('UPDATE post_plans SET stale=1 WHERE project_id=? AND id=?', project, plan);
+  }
+
+  readPostPlan(project: string, id: string) {
+    const row = this.get('SELECT payload,dependencies,stale FROM post_plans WHERE project_id=? AND id=?', project, id);
+    return row ? { plan: json<unknown>(row.payload), dependencies: json<unknown>(row.dependencies), stale: !!row.stale } : null;
+  }
+
+  latestPostDrafts(project: string, id?: string) {
+    return this.all(`SELECT p.id, p.payload, d.platform, d.language, d.text, d.validation, d.created_at
+      FROM post_plans p JOIN post_drafts d ON d.rowid=(SELECT max(rowid) FROM post_drafts WHERE project_id=p.project_id AND plan_id=p.id)
+      WHERE p.project_id=? AND p.stale=0 AND (? IS NULL OR p.id=?) ORDER BY d.created_at DESC LIMIT 12`,
+      project, id ?? null, id ?? null);
   }
 
   private readEvent(project: string, row: Row, aspects: Map<string, Aspect>): StoredEvent {

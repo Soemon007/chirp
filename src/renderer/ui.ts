@@ -8,6 +8,7 @@ import { Shape } from './shape';
 import { h, type Child, type Props } from './dom';
 import { MAX_SECONDS, Recorder } from './recorder';
 import { STOPS } from './tour';
+import { categories, tones, type PostRequest } from '../posts/types';
 
 const NAME: Record<Platform, string> = { x: 'X', linkedin: 'LinkedIn' };
 const LIMIT: Record<Platform, number> = { x: X_LIMIT, linkedin: 3000 };
@@ -335,6 +336,58 @@ function picturePart(s: View<'draft'>): HTMLElement {
   return el;
 }
 
+function postScope(s: View<'post-scope'>): Child[] {
+  const previous = s.request;
+  const select = (label: string, values: [string, string][], current: string) => {
+    const control = h('select', { 'aria-label': label }, ...values.map(([value, name]) => h('option', { value }, name)));
+    control.value = current;
+    return control;
+  };
+  const category = select('Post category', Object.entries(categories), previous?.category ?? 'build_update');
+  const aspect = select('Project aspect', [['', 'Any aspect'], ...s.options.aspects.map(({ id, name }): [string, string] => [id, name])], previous?.aspectId ?? '');
+  const event = select('Development event', [['', 'Suggest a story'], ...s.options.events.map(({ id, title }): [string, string] => [id, title])], previous?.eventId ?? '');
+  const platform = select('Platform', [['x', 'X'], ['linkedin', 'LinkedIn']], s.platform);
+  const language = select('Language', [['english', 'English'], ['hinglish', 'Hinglish']], s.language);
+  const tone = select('Writing style', tones.map((name): [string, string] => [name, name.replaceAll('_', ' ')]), previous?.tone ?? 'personal_technical');
+  const from = h('input', { type: 'date', value: previous?.from ?? '', 'aria-label': 'Start date, inclusive' });
+  const to = h('input', { type: 'date', value: previous?.to ?? '', 'aria-label': 'End date, exclusive' });
+  const link = h('input', { type: 'url', value: previous?.link ?? '', placeholder: 'Public HTTPS link', 'aria-label': 'Optional approved public link' });
+  const context = h('textarea', { rows: 2, maxLength: 4000, placeholder: s.clarify ? 'Your answer' : 'Earlier milestones or other context',
+    'aria-label': 'Optional developer context' }, previous?.context ?? '');
+  const field = (label: string, input: HTMLElement) => h('label', { class: 'post-field' }, h('span', {}, label), input);
+  const period = h('div', { class: 'post-grid' }, field('From', from), field('Before', to));
+  const aspectField = field('Aspect', aspect);
+  const eventField = field('Story', event);
+  const adjust = () => {
+    period.hidden = category.value !== 'build_update';
+    aspectField.hidden = category.value !== 'technical_deep_dive';
+    eventField.hidden = category.value === 'full_project' || category.value === 'build_update';
+  };
+  category.onchange = adjust;
+  adjust();
+  const submit = (skip: boolean) => chirp.send({ type: 'post-generate', skip, request: {
+    category: category.value as PostRequest['category'], platform: platform.value as Platform, language: language.value as Language,
+    tone: tone.value as PostRequest['tone'], aspectId: aspectField.hidden ? undefined : aspect.value,
+    eventId: eventField.hidden ? undefined : event.value, from: period.hidden ? undefined : from.value,
+    to: period.hidden ? undefined : to.value, link: link.value, context: skip ? undefined : context.value,
+  } });
+  return [
+    h('div', { class: 'row head' }, h('h2', {}, 'Write a post'), sample(s.mock), h('span', { class: 'gap' }), closeButton()),
+    !s.options.available && h('p', {}, 'Project memory is off for this folder.'),
+    s.message && h('p', { role: 'status' }, s.message),
+    s.options.available && s.options.saved.length > 0 && h('details', {}, h('summary', {}, 'Saved drafts'),
+      h('div', { class: 'post-fields' }, ...s.options.saved.map((item) =>
+        button(item.title, 'link', () => chirp.send({ type: 'post-resume', id: item.id }))))),
+    s.options.available && h('div', { class: 'post-fields' }, field('Category', category), aspectField, eventField, period,
+      h('div', { class: 'post-grid' }, field('Platform', platform), field('Language', language)), field('Writing style', tone),
+      field('Approved link', link), field(s.clarify ? 'Your answer' : 'Context', context)),
+    h('div', { class: 'row' },
+      s.options.available && button(s.clarify ? 'Use answer' : 'Draft from memory', 'primary', () => submit(false)),
+      s.clarify && button('Skip question', 'secondary', () => submit(true)),
+      button('Quick draft', s.options.available ? 'link' : 'primary', () => chirp.send({ type: 'post-quick', platform: platform.value as Platform }))),
+  ];
+}
+
 function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
   const source = JSON.stringify(s.drafts);
   const written = (l: Language) => s.drafts.posts[l] !== null;
@@ -351,8 +404,15 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
     if (!open.disabled) chirp.send({ type: 'open', platform: at.platform, text: area.value });
   });
   const go = (change: () => void) => { change(); select(); area.focus({ preventScroll: true }); };
-  const platforms = segmented<Platform>('Where to post', [['x', 'X', true], ['linkedin', 'LinkedIn', true]], (p) => go(() => { at.platform = p; }));
-  const languages = segmented<Language>('Language', [['hinglish', 'Hinglish', written('hinglish')], ['english', 'English', written('english')]], (l) => go(() => { at.language = l; }));
+  const variant = (platform: Platform, language: Language) => chirp.send({ type: 'post-variant', platform, language });
+  const platforms = segmented<Platform>('Where to post', [['x', 'X', true], ['linkedin', 'LinkedIn', true]], (p) => {
+    if (s.grounded) { if (p !== s.platform) variant(p, s.language); }
+    else go(() => { at.platform = p; });
+  });
+  const languages = segmented<Language>('Language', [['hinglish', 'Hinglish', !!s.grounded || written('hinglish')], ['english', 'English', !!s.grounded || written('english')]], (l) => {
+    if (s.grounded) { if (l !== s.language) variant(s.platform, l); }
+    else go(() => { at.language = l; });
+  });
 
   const measure = () => {
     const n = at.platform === 'x' ? xLength(area.value) : area.value.length;
@@ -386,6 +446,15 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
   return [
     h('div', { class: 'row head' }, platforms.el, languages.el, h('span', { class: 'gap' }), closeButton()),
     area,
+    s.validationError && h('p', { role: 'alert' }, s.validationError),
+    s.grounded && h('details', { class: 'post-evidence' }, h('summary', {}, 'Post evidence'),
+      s.grounded.coverage && h('p', {}, 'Recorded memory: ' + s.grounded.coverage),
+      h('ul', {}, ...s.grounded.evidence.map((item) => h('li', {}, item.text,
+        h('small', {}, [item.status, ...(item.references?.length ? item.references : [item.source])].join(' · ')))))),
+    s.grounded && h('div', { class: 'row' },
+      button('Save edits', 'link', () => { if (!open.disabled) chirp.send({ type: 'post-save', text: area.value }); }),
+      button('Regenerate', 'link', () => chirp.send({ type: 'post-variant', platform: s.platform, language: s.language, regenerate: true })),
+      button('Change story', 'link', () => chirp.send({ type: 'write-post' }))),
     picturePart(s),
     s.clip && !s.choices && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, 'Watch it, then drag it into the post.'),
       h('div', { class: 'row' }, inFolder(s.clip), button('Leave out', 'link', () => chirp.send({ type: 'clip-remove' }))))),
@@ -529,7 +598,7 @@ function error(s: View<'error'>): Child[] {
 const MOOD: Record<UiState['view'], Mood> = {
   hidden: 'away', // or asleep, see below
   welcome: 'idle', tour: 'idle',
-  setup: 'idle', nudge: 'idle', ask: 'idle', saved: 'happy', diary: 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
+  setup: 'idle', nudge: 'idle', ask: 'idle', saved: 'happy', diary: 'idle', 'post-scope': 'idle', drafting: 'thinking', draft: 'idle', opened: 'happy', error: 'sorry',
   replay: 'idle', filming: 'thinking', short: 'happy',
 };
 let afterMount: (() => void) | null = null;
@@ -547,6 +616,7 @@ function contents(s: Exclude<UiState, { view: 'hidden' }>, before: UiState['view
     case 'replay': return replay(s);
     case 'filming': return filming(s);
     case 'short': return short(s);
+    case 'post-scope': return postScope(s);
     case 'drafting': return drafting(s);
     case 'draft': return draft(s, before === 'draft');
     case 'opened': return opened(s);

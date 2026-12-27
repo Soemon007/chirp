@@ -41,7 +41,7 @@ npm start
 - **Drop another folder on the penguin** at any time to move it there.
 - **Turn on the instant replay** in the setup bubble or the tray menu. Then press **Ctrl+Alt+R** (Cmd+Option+R on a Mac) when something happens, to save the last 30 seconds of your screen.
 - Right-click the tray icon to open the diary, write a post now, pause, take the tour again, or open the settings. Windows may keep the icon behind the `^` arrow.
-- `npm run demo` tries the app without a key. Drafts are marked `[sample]`.
+- `npm run demo` opens the V2 composer with Tidepool’s sample project history. Choose **Experiment & Results** to see benchmark evidence, or try any of the seven post categories. The demo runs locally without a key and labels drafts `[sample]`.
 - `npm start -- --no-cooldown` drops the waiting times. Normally Chirp leaves 30 minutes between questions and two hours before it suggests a post.
 
 ## Settings
@@ -78,6 +78,20 @@ Chirp groups related changes by project area and keeps evidence for approaches, 
 
 The Diary screen shows your original answers. They are saved locally before background analysis runs, so you can read them even if analysis is still pending. Disabling project memory stops background analysis and leaves the diary available.
 
+## Write from project memory
+
+Choose **Write a post**, select a category and scope, then choose X or LinkedIn and a writing style. **Full Project** shows the dates Chirp’s recorded memory covers and accepts earlier milestones you provide. If the story needs more context, you can answer a follow-up or skip it.
+
+Open **Post evidence** on the draft to inspect its claims and sources. You can save edits, regenerate from the same story, or reopen a saved draft. If there is too little memory, choose **Quick draft** to use recent Git activity and diary entries.
+
+| Set up a draft | Choose a category |
+|---|---|
+| ![The V2 composer with date range, platform, language, and context controls](docs/screens/v2-compose.png) | ![The category picker with all seven V2 post categories](docs/screens/v2-categories.png) |
+
+| LinkedIn in Hinglish | LinkedIn in English |
+|---|---|
+| ![A sample Tidepool draft in Hinglish with editing and evidence controls](docs/screens/v2-linkedin-hinglish.png) | ![The same Tidepool draft in English with an Open LinkedIn button](docs/screens/v2-linkedin-english.png) |
+
 ## Clips and shorts
 
 While instant replay is on, Chirp keeps a rolling buffer of your main screen in memory. It defaults to 30 seconds, and you can choose 15, 30, or 60 seconds in **Settings → Clips**. Use the shortcut to save the current buffer. Chirp can also save a clip when it notices a moment worth asking about. Clips have no sound.
@@ -101,7 +115,7 @@ The full app runs on a Mac too, with `npm start` or `npm run demo`.
 
 You can do the first part without a key. Use a throwaway Git repository for the practice commits.
 
-1. Start Chirp from the installer and choose **Try without one** when it asks for a key, or run `npm run demo`. Take or skip the tour, then drop your test repository on the penguin or click **Browse instead**.
+1. Start Chirp from the installer and choose **Try without one** when it asks for a key, or run `npm start -- --mock`. Take or skip the tour, then drop your test repository on the penguin or click **Browse instead**.
 2. Open a second terminal in that folder and make an empty commit. It stays on your computer as long as you don't push.
    ```
    git commit --allow-empty -m "Add a dark mode"

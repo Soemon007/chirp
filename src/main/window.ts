@@ -19,7 +19,7 @@ const SINK = 22;
 /** Long enough for the penguin to duck back down before the window goes away. */
 const EXIT_MS = 420;
 /** Views with something to type in, or that the user has already clicked into. */
-const FOCUSABLE = new Set<UiState['view']>(['welcome', 'tour', 'setup', 'drafting', 'draft', 'diary']);
+const FOCUSABLE = new Set<UiState['view']>(['welcome', 'tour', 'setup', 'post-scope', 'drafting', 'draft', 'diary']);
 const wantsKeyboard = (s: UiState) => FOCUSABLE.has(s.view) || (s.view === 'ask' && (s.logged || s.phase !== 'question'));
 
 /** The transparent strip that the penguin, its nest and the bubble live in. */

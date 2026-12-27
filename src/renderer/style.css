@@ -344,6 +344,13 @@ progress::-webkit-progress-bar { background: var(--wash); border-radius: 3px; }
 progress::-webkit-progress-value { background: var(--ink); border-radius: 3px; }
 
 /* ---- drafting ---- */
+.post-fields { display: grid; gap: .55rem; }
+.post-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.post-grid[hidden], .post-field[hidden] { display: none; }
+.post-field { display: grid; gap: .2rem; min-width: 0; }
+.post-field input, .post-field select, .post-field textarea { width: 100%; min-width: 0; font: inherit; }
+.post-evidence ul { margin: .35rem 0; padding-inline-start: 1.2rem; }
+.post-evidence small { display: block; }
 .scribble { display: grid; gap: 11px; padding: 14px 0 8px; }
 .scribble i { height: 9px; border-radius: 5px; background: var(--slate); transform-origin: 0 50%; animation: write 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite both; }
 .scribble i:nth-child(2) { width: 92%; animation-delay: 0.28s; }

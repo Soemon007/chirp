@@ -1,4 +1,5 @@
 import type { Prefs } from './prefs';
+import type { GroundedDraft, PostOptions, PostRequest } from '../posts/types';
 import type { Clip, CommitInfo, DiaryEntry, Drafts, Language, Platform, Speech } from './types';
 
 /** A screenshot the user can paste into the post. It never leaves the computer. */
@@ -47,8 +48,10 @@ export type UiState =
   /** About the instant replay. blocked: macOS wants the user's word before anything may look at the screen. */
   | { view: 'replay'; state: 'offer' | 'on' | 'blocked' }
   | { view: 'drafting'; platform: Platform; mock: boolean }
+  | { view: 'post-scope'; options: PostOptions; platform: Platform; language: Language; mock: boolean; request?: PostRequest; message?: string; clarify?: boolean }
   | { view: 'draft'; platform: Platform; drafts: Drafts; commits: CommitInfo[]; /** The answers it was written from. */ quotes: string[]; sentSummary: string; mock: boolean;
-      language: Language; picture: PictureView | null; /** Open windows to pick from, while the picker is open. */ choices: PictureChoice[] | null; /** Goes with the post. */ clip: Clip | null }
+      language: Language; picture: PictureView | null; /** Open windows to pick from, while the picker is open. */ choices: PictureChoice[] | null; /** Goes with the post. */ clip: Clip | null;
+      grounded?: GroundedDraft; validationError?: string }
   /** pasteNeeded: the text was too long for the link, so the share box is empty and the user has to paste. */
   | { view: 'opened'; platform: Platform; pasteNeeded?: boolean; hasPicture: boolean; clipboard: ClipboardHolds; clip: Clip | null }
   | { view: 'error'; message: string; canRetry: boolean };
@@ -64,7 +67,12 @@ export type UiAction =
   | { type: 'forget'; id: string }
   | { type: 'choose'; platform: Platform }
   | { type: 'not-now' }
-  | { type: 'open'; platform: Platform; text: string }
+  | { type: 'open'; platform: Platform; text: string; language?: Language }
+  | { type: 'post-generate'; request: PostRequest; skip?: boolean }
+  | { type: 'post-variant'; platform: Platform; language: Language; regenerate?: boolean }
+  | { type: 'post-quick'; platform?: Platform }
+  | { type: 'post-resume'; id: string }
+  | { type: 'post-save'; text: string }
   | { type: 'copy'; what: ClipboardHolds }
   | { type: 'picture-list' }
   | { type: 'picture-pick'; id: string }

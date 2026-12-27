@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAction } from '../../src/main/actions';
 import { Controller, type Nudge, type Question, type Picture } from '../../src/main/controller';
 import { Diary } from '../../src/main/diary';
+import { MemoryStore } from '../../src/memory/store';
+import { PostService } from '../../src/posts/service';
 import type { UiState } from '../../src/shared/ipc';
 import type { ActivityContext, DiaryEntry, Drafts, Recording } from '../../src/shared/types';
 
@@ -16,7 +18,7 @@ const CLIP = { file: '/clips/a.mp4', poster: 'p', seconds: 30 };
 const SHORT = { file: '/clips/short.mp4', poster: 's', seconds: 28 };
 const tick = () => vi.advanceTimersByTimeAsync(0);
 
-function make() {
+function make(posts?: () => PostService | null) {
   const calls: { resolve(d: Drafts): void; reject(e: Error): void }[] = [];
   const log: string[] = [];
   const states: UiState[] = [];
@@ -24,6 +26,7 @@ function make() {
   const transcribe = vi.fn(async (_r: Recording, _names: string[]) => 'timezone galat tha');
   const given: DiaryEntry[][] = [];
   const deps = {
+    posts,
     push: (s: UiState) => { states.push(s); },
     brain: () => ({
       isMock: false,
@@ -56,6 +59,24 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('Controller', () => {
+  it('offers the chosen platform’s Quick draft explicitly when project memory is off', async () => {
+    const store = new MemoryStore(':memory:');
+    try {
+      const project = store.project({ root: '/fixture', scope: '' });
+      const chat = vi.fn(async () => '');
+      const { c, calls } = make(() => new PostService(store, project, { chat }, ''));
+      await c.writePost();
+      expect(c.state).toMatchObject({ view: 'post-scope', options: { available: false } });
+      expect(calls).toHaveLength(0);
+      c.handle({ type: 'post-quick', platform: 'linkedin' });
+      await tick();
+      expect(calls).toHaveLength(1);
+      calls[0]!.resolve(drafts);
+      await tick();
+      expect(c.state).toMatchObject({ view: 'draft', platform: 'linkedin' });
+      expect(chat).not.toHaveBeenCalled();
+    } finally { store.close(); }
+  });
   it('goes from nudge to draft to opened, copying before opening, then hides', async () => {
     const { c, calls, log } = make();
     c.onNudge(nudge);

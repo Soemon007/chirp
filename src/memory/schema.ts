@@ -104,6 +104,36 @@ const migrations = [`
   CREATE TABLE forgotten_entries (
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id)
   );
+`, `
+  CREATE TABLE story_candidates (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+    category TEXT NOT NULL, scope TEXT NOT NULL, score REAL NOT NULL, fingerprint TEXT NOT NULL,
+    UNIQUE(project_id, id)
+  );
+  CREATE TABLE story_events (
+    id INTEGER PRIMARY KEY, project_id TEXT NOT NULL, story_id TEXT NOT NULL, event_id TEXT NOT NULL,
+    UNIQUE(story_id, event_id),
+    FOREIGN KEY(project_id, story_id) REFERENCES story_candidates(project_id, id) ON DELETE CASCADE,
+    FOREIGN KEY(project_id, event_id) REFERENCES development_events(project_id, id) ON DELETE CASCADE
+  );
+  CREATE TABLE post_plans (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL, story_id TEXT NOT NULL, created_at TEXT NOT NULL,
+    version TEXT NOT NULL, payload TEXT NOT NULL, dependencies TEXT NOT NULL, stale INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(project_id, id),
+    FOREIGN KEY(project_id, story_id) REFERENCES story_candidates(project_id, id) ON DELETE CASCADE
+  );
+  CREATE TABLE post_drafts (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL, plan_id TEXT NOT NULL, created_at TEXT NOT NULL,
+    platform TEXT NOT NULL, language TEXT NOT NULL, text TEXT NOT NULL, validation TEXT NOT NULL,
+    FOREIGN KEY(project_id, plan_id) REFERENCES post_plans(project_id, id) ON DELETE CASCADE
+  );
+  CREATE INDEX plans_project ON post_plans(project_id, stale);
+  CREATE INDEX drafts_plan ON post_drafts(project_id, plan_id, created_at);
+  CREATE TABLE post_aspect_rollups (
+    project_id TEXT NOT NULL, aspect_id TEXT NOT NULL, revision TEXT NOT NULL, event_ids TEXT NOT NULL,
+    PRIMARY KEY(project_id, aspect_id),
+    FOREIGN KEY(project_id, aspect_id) REFERENCES aspects(project_id, id) ON DELETE CASCADE
+  );
 `];
 
 export function migrate(db: DatabaseSync) {
