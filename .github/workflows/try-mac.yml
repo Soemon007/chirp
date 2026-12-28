@@ -9,32 +9,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15]
-        what: [capture, fixture, smoke]
+        os: [macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 9
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: |
-          npm install >/dev/null 2>&1; uname -m; sw_vers | sed -n 2p; which ffmpeg ffprobe || true
-          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "select client,auth_value from access where service='kTCCServiceScreenCapture'" || true
-      - name: run
-        timeout-minutes: 4
-        continue-on-error: true
-        env: { WHAT: "${{ matrix.what }}" }
-        run: |
-          (sleep 45; screencapture -x mid.png; ps -axo pid,ppid,etime,stat,command | grep -i "[E]lectron" | cut -c1-260 | sed "s|.*node_modules|(sleep 45; screencapture -x mid.png) &|"; P=$(pgrep -f chirp-capture-fixture\|fixture-profile | head -1); [ -n "$P" ] && sample $P 1 -mayDie 2>/dev/null | sed -n 1,45p) &
-          case $WHAT in
-            capture) npm run smoke:video -- --capture ;;
-            fixture) which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1; npm run fixture:video -- smoke/fx && npm run smoke:video -- --fixture=smoke/fx --export --preset=full_project ;;
-            smoke) npm run smoke ;;
-          esac
+          npm install >/dev/null 2>&1; uname -m; sw_vers | sed -n 2p; npm run build; mkdir -p out
+      - { name: capture, timeout-minutes: 2, continue-on-error: true, run: "node scripts/smoke-video.mjs --capture; echo CAPTURE exit $?" }
+      - { name: fixture, timeout-minutes: 3, continue-on-error: true, run: "node scripts/smoke-video.mjs --fixture=fx --export --preset=full_project; echo FIXTURE exit $?" }
+      - { name: demo, timeout-minutes: 3, continue-on-error: true, run: "node scripts/smoke-video.mjs --export; echo DEMO exit $?" }
+      - { name: smoke, timeout-minutes: 4, continue-on-error: true, run: "node scripts/smoke.mjs; echo SMOKE exit $?" }
       - name: pictures
         if: always()
         run: |
-          W=${{ matrix.what }}; screencapture -x end.png || true; mkdir -p out
-          for f in mid end; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 45 -Z 1100 $f.png --out out/${W}_$f.jpg >/dev/null; done
-          V=$(ls $TMPDIR/chirp-video-smoke-*/*.mp4 2>/dev/null | head -1); echo "video: $V"; if [ -n "$V" ] && which ffprobe; then ffprobe -v error -show_entries stream=codec_name,width,height,duration -of csv=p=0 "$V"; ffmpeg -v error -i "$V" -af volumedetect -vn -f null - 2>&1 | grep volume; ffmpeg -v error -i "$V" -vf "fps=1/3,scale=270:-1,tile=6x1" -frames:v 1 -q:v 5 out/${W}_video.jpg; fi
+          screencapture -x end.png || true; mkdir -p out
+          sips -s format jpeg -s formatOptions 45 -Z 1100 end.png --out out/end.jpg >/dev/null || true
+          V=$(ls $TMPDIR/chirp-video-smoke-*/Tidepool*.mp4 2>/dev/null | head -1); echo "video: $V"
+          [ -n "$V" ] && afinfo "$V" | grep -iE "format|duration" || true
+          [ -n "$V" ] && qlmanage -t -s 700 -o out "$V" >/dev/null 2>&1 && sips -s format jpeg out/*.png --out out/video.jpg >/dev/null || true
+          ls smoke | head -40
           for f in out/*.jpg; do [ -f "$f" ] && echo "IMG $(basename $f .jpg) $(base64 < $f | tr -d '\n')"; done

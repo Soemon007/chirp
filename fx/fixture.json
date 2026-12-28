@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "projectId": "99489eba-7695-41cd-839d-582079269f35",
+  "drafts": {
+    "full_project": {
+      "planId": "17471932-2bc7-4767-a250-66e55acbc24f",
+      "draftId": "d21ab7e9-535f-4ca1-8edf-a963fab416ee"
+    },
+    "build_update": {
+      "planId": "9db3a16d-13d9-4c4a-9a4b-43ca138e3856",
+      "draftId": "7977641d-545e-4f11-b222-a5c9a153efed"
+    }
+  },
+  "assets": [
+    {
+      "id": "2c2c80c4-a7d6-4a6c-92f2-c55a6ed71cc4",
+      "input": "inputs/01-polling-baseline.png",
+      "poster": "inputs/01-polling-baseline.poster.jpg",
+      "event": "Polling refresh fails the fixture",
+      "relation": "illustration",
+      "media": "still",
+      "seconds": 0,
+      "sha256": "5a268bde5480f368d0f9717ac27b98de0cd50ea7be02306acc1eb73c05504e20"
+    },
+    {
+      "id": "db2814c3-9292-4db5-be0d-a2f2ae962238",
+      "input": "inputs/02-polling-test-fails.mp4",
+      "poster": "inputs/02-polling-test-fails.poster.jpg",
+      "event": "Polling refresh fails the fixture",
+      "relation": "proof",
+      "media": "clip",
+      "seconds": 5,
+      "sha256": "ae4e8733bd332a6b0f179f149342ead3357ba1d0d58f7af8549cdecac7a0aaf9",
+      "reveal": {
+        "at": 2,
+        "words": [
+          "failed",
+          "fails",
+          "fail"
+        ]
+      }
+    },
+    {
+      "id": "6e3a6a7a-872b-487d-ad61-9240dfedee37",
+      "input": "inputs/03-stale-entry-cache.png",
+      "poster": "inputs/03-stale-entry-cache.poster.jpg",
+      "event": "Cached forecast refresh passes",
+      "relation": "illustration",
+      "media": "still",
+      "seconds": 0,
+      "sha256": "43f020a45c5f5704a831973b3625e4b20e7d66a50c5fc2f1d9c79116afd59304"
+    },
+    {
+      "id": "6bf5444f-f86f-40c1-8f60-86a8e6da37c3",
+      "input": "inputs/04-cached-retest-passes.mp4",
+      "poster": "inputs/04-cached-retest-passes.poster.jpg",
+      "event": "Cached forecast refresh passes",
+      "relation": "proof",
+      "media": "clip",
+      "seconds": 5,
+      "sha256": "c8c4c5180197e921c48932cb11432374df798b793bd3e1172f18eac0e3914801",
+      "reveal": {
+        "at": 2,
+        "words": [
+          "passed",
+          "passes",
+          "pass"
+        ]
+      }
+    },
+    {
+      "id": "967f557a-19ca-4ee1-a747-9e78ec9a4dc1",
+      "input": "inputs/05-benchmark.png",
+      "poster": "inputs/05-benchmark.poster.jpg",
+      "event": "Cached forecast refresh passes",
+      "relation": "proof",
+      "media": "still",
+      "seconds": 0,
+      "sha256": "5f85c2182be23f56893da0190b6daa8c5fb5908b564996af8141372eb11491c8"
+    }
+  ]
+}
