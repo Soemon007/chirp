@@ -65,11 +65,15 @@ export class PerchWindow {
     });
     wc.on('render-process-gone', () => win.reload());
 
-    setInterval(() => this.lookForPointer(), LOOK_MS);
+    const looking = setInterval(() => this.lookForPointer(), LOOK_MS);
     const place = () => { this.place(); this.sync(); };
-    screen.on('display-metrics-changed', place);
-    screen.on('display-added', place);
-    screen.on('display-removed', place);
+    const displays = ['display-metrics-changed', 'display-added', 'display-removed'] as const;
+    for (const event of displays) screen.on(event as 'display-added', place);
+    // While quitting, the screen can still report a change after the window is gone.
+    win.on('closed', () => {
+      clearInterval(looking);
+      for (const event of displays) screen.off(event as 'display-added', place);
+    });
     void win.loadURL(pathToFileURL(join(__dirname, 'renderer', 'index.html')).href);
   }
 
