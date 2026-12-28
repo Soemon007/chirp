@@ -235,3 +235,7 @@ Chirp has no server and never posts for you.
 | `src/studio` | Screen replay, narration assembly, and local MP4 rendering with WebCodecs and [Mediabunny](https://mediabunny.dev) |
 
 `npm test` runs the tests. `npm run smoke` starts the real app in sample mode, takes the tour, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it on Windows after every push, once from the code and once with the installed app. `npm run package:win` and `scripts/installer.nsi` build the installer. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
+
+## Licence
+
+[MIT](LICENSE)
