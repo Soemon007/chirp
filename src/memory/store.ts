@@ -532,8 +532,11 @@ export class MemoryStore {
     return id;
   }
 
-  savePostDraft(project: string, plan: string, platform: string, language: string, text: string, validation: unknown) {
-    this.run('INSERT INTO post_drafts VALUES(?,?,?,?,?,?,?,?)', randomUUID(), project, plan, now(), platform, language, text, JSON.stringify(validation));
+  savePostDraft(project: string, plan: string, platform: string, language: string, text: string, validation: unknown, sources?: string[]) {
+    const id = randomUUID();
+    this.run('INSERT INTO post_drafts(id,project_id,plan_id,created_at,platform,language,text,validation,verified_sources) VALUES(?,?,?,?,?,?,?,?,?)',
+      id, project, plan, now(), platform, language, text, JSON.stringify(validation), sources ? JSON.stringify(sources) : null);
+    return id;
   }
 
   markPostStale(project: string, plan: string) {
@@ -546,10 +549,66 @@ export class MemoryStore {
   }
 
   latestPostDrafts(project: string, id?: string) {
-    return this.all(`SELECT p.id, p.payload, d.platform, d.language, d.text, d.validation, d.created_at
+    return this.all(`SELECT p.id, d.id AS revision_id, p.payload, d.platform, d.language, d.text, d.validation, d.created_at
       FROM post_plans p JOIN post_drafts d ON d.rowid=(SELECT max(rowid) FROM post_drafts WHERE project_id=p.project_id AND plan_id=p.id)
       WHERE p.project_id=? AND p.stale=0 AND (? IS NULL OR p.id=?) ORDER BY d.created_at DESC LIMIT 12`,
       project, id ?? null, id ?? null);
+  }
+
+  readVideoDraft(project: string, plan: string, draft: string) {
+    return this.get(`SELECT text,language,verified_sources FROM post_drafts d WHERE project_id=? AND plan_id=? AND id=?
+      AND NOT EXISTS (SELECT 1 FROM post_drafts newer WHERE newer.project_id=d.project_id AND newer.plan_id=d.plan_id
+        AND newer.platform=d.platform AND newer.language=d.language AND newer.rowid>d.rowid)`, project, plan, draft);
+  }
+
+  videoAssets(project: string) {
+    return this.all('SELECT manifest FROM video_assets WHERE project_id=? ORDER BY recorded_at DESC', project)
+      .map((row) => JSON.parse(String(row.manifest)) as import('../video/types').MediaAsset);
+  }
+
+  saveVideoAsset(project: string, asset: import('../video/types').MediaAsset) {
+    this.run(`INSERT INTO video_assets(project_id,id,recorded_at,expires_at,manifest) VALUES(?,?,?,?,?)
+      ON CONFLICT(project_id,id) DO UPDATE SET expires_at=excluded.expires_at, manifest=excluded.manifest`,
+    project, asset.id, asset.recordedAt, asset.expiresAt, JSON.stringify(asset));
+  }
+
+  deleteVideoAsset(project: string, id: string) {
+    this.run('DELETE FROM video_assets WHERE project_id=? AND id=?', project, id);
+  }
+
+  linkVideoAsset(project: string, asset: string, event: string, relation: import('../video/types').MediaRelation) {
+    this.run(`INSERT INTO video_event_links(project_id,asset_id,event_id,relation) VALUES(?,?,?,?)
+      ON CONFLICT(project_id,asset_id,event_id) DO UPDATE SET relation=excluded.relation`, project, asset, event, relation);
+  }
+
+  videoLinks(project: string, asset: string) {
+    return this.all('SELECT event_id,relation FROM video_event_links WHERE project_id=? AND asset_id=? ORDER BY rowid DESC', project, asset)
+      .map((r) => ({ eventId: String(r.event_id), relation: r.relation as import('../video/types').MediaRelation }));
+  }
+
+  saveStoryboard(project: string, draft: string, preset: string, plan: import('../video/types').VideoPlan) {
+    this.run(`INSERT INTO video_storyboards(project_id,id,draft_id,preset,plan,updated_at) VALUES(?,?,?,?,?,?)
+      ON CONFLICT(project_id,draft_id,preset) DO UPDATE SET plan=excluded.plan, updated_at=excluded.updated_at`,
+    project, plan.id, draft, preset, JSON.stringify(plan), now());
+  }
+
+  storyboard(project: string, draft: string, preset: string) {
+    const row = this.get('SELECT plan FROM video_storyboards WHERE project_id=? AND draft_id=? AND preset=?', project, draft, preset);
+    return row ? JSON.parse(String(row.plan)) as import('../video/types').VideoPlan : null;
+  }
+
+  startVideoRender(project: string, id: string, storyboard: string, fingerprint: string, kind: 'preview' | 'export') {
+    this.run('INSERT INTO video_render_jobs VALUES(?,?,?,?,?,?,?,?)', project, id, storyboard, fingerprint, kind, 'running', now(), null);
+  }
+
+  finishVideoRender(project: string, id: string, state: 'done' | 'failed' | 'cancelled', error: string | null = null) {
+    this.run("UPDATE video_render_jobs SET state=?,changed_at=?,error=? WHERE project_id=? AND id=? AND state='running'",
+      state, now(), error, project, id);
+  }
+
+  recoverVideoRenders(project: string) {
+    this.run("UPDATE video_render_jobs SET state='cancelled',changed_at=?,error='Chirp closed during the render' WHERE project_id=? AND state='running'",
+      now(), project);
   }
 
   private readEvent(project: string, row: Row, aspects: Map<string, Aspect>): StoredEvent {

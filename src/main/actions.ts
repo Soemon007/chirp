@@ -49,7 +49,8 @@ export function parseAction(raw: unknown): UiAction | null {
     case 'post-resume':
       return typeof a.id === 'string' && /^[a-f0-9-]{36}$/.test(a.id) ? { type: 'post-resume', id: a.id } : null;
     case 'post-save':
-      return typeof a.text === 'string' && a.text.trim() && a.text.length <= MAX_TEXT ? { type: 'post-save', text: a.text } : null;
+    case 'post-video':
+      return typeof a.text === 'string' && a.text.trim() && a.text.length <= MAX_TEXT ? { type: a.type, text: a.text } : null;
     case 'answer':
       return typeof a.text === 'string' && a.text.trim() && a.text.length <= MAX_TEXT ? { type: 'answer', text: a.text.trim() } : null;
     case 'answer-audio':

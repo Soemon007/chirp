@@ -13,13 +13,14 @@ const name = preview ? 'Chirp Preview' : 'Chirp';
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 const stage = 'release/stage';
-await rm('release', { recursive: true, force: true });
+await rm(stage, { recursive: true, force: true });
 await mkdir(stage, { recursive: true });
 await cp('dist', `${stage}/dist`, { recursive: true, filter: (p) => !p.endsWith('.map') && !p.endsWith('.tgz') && !p.endsWith('cli.js') });
 await writeFile(`${stage}/package.json`, JSON.stringify({ name: preview ? 'chirp-preview' : 'chirp', productName: name, version, main: 'dist/main.js', ...(preview ? { preview: true } : {}) }));
 
 const [out] = await packager({
-  dir: stage, out: 'release', name, prune: false, asar: true,
+  dir: stage, out: 'release', name, prune: false, asar: true, overwrite: true,
+  ...(process.env.CHIRP_ELECTRON_ZIPS ? { electronZipDir: process.env.CHIRP_ELECTRON_ZIPS } : {}),
   electronVersion: JSON.parse(await readFile('node_modules/electron/package.json', 'utf8')).version,
   ...(preview ? {
     platform: 'darwin', arch: 'arm64', appBundleId: 'dev.chirp.preview', icon: 'scripts/icon.icns',

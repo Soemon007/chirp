@@ -60,4 +60,4 @@ export interface PostPlan {
   presentation: { platform: Platform; language: Language; tone: PostTone; hook_angle: string; links: string[]; hashtags: string[]; invite: string | null };
 }
 export interface EvidenceBreakdown { text: string; status: string; source: string; references?: string[] }
-export interface GroundedDraft { text: string; evidence: EvidenceBreakdown[]; coverage: string | null; used: string[] }
+export interface GroundedDraft { text: string; evidence: EvidenceBreakdown[]; coverage: string | null; used: string[]; revisionId?: string }

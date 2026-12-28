@@ -6,7 +6,7 @@ Chirp is a small penguin that naps in your project folder, on the Mac Dock or th
 
 When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself.
 
-Turn on project memory to build a timeline of decisions, experiments, and results from your commits and answers. With instant replay on, Chirp can also save screen clips beside diary entries and cut them into a short video.
+Turn on project memory to build a timeline of decisions, experiments, and results from your commits and answers. Turn a verified post into an editable build reel with approved screen footage, conversational narration, and a local MP4 export.
 
 Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
@@ -52,7 +52,7 @@ npm start
 | Accessibility | Text size, stronger contrast, less movement |
 | Voice | Hinglish or English, voice on or off, volume |
 | Nudges | How often it speaks up, and whether it gets pushier |
-| Clips | Instant replay, clip length, whether it saves clips by itself |
+| Clips | Instant replay, clip length, automatic clip saving, and access to Video studio |
 | Shortcuts | Both key combinations |
 | Posts | What goes at the end of every post, screenshots |
 | Project | Folder, Sarvam key, project memory, start with the computer, the tour, reset |
@@ -92,7 +92,36 @@ Open **Post evidence** on the draft to inspect its claims and sources. You can s
 |---|---|
 | ![A sample Tidepool draft in Hinglish with editing and evidence controls](docs/screens/v2-linkedin-hinglish.png) | ![The same Tidepool draft in English with an Open LinkedIn button](docs/screens/v2-linkedin-english.png) |
 
-## Clips and shorts
+## Make a video from a verified post
+
+1. Open **Video studio** from the Chirp tray. Select the project window, check the crop preview, and start capture. Add a mask if the window includes private content. The studio and tray show when capture is active.
+2. Take a screenshot, record an eight-second screen clip, or save the recent replay. To use hands-free capture on Windows, enable **Voice Capture** for that session and say “Hey Chirp, take a screenshot” or “Hey Chirp, record a clip.” This uses the installed English Windows speech recognizer. The microphone listens during the enabled session. Clips contain silent screen footage.
+3. Review each candidate before approving it. You can import existing media and attach it to a project event. Mark footage taken after the event as a **Later demo**. When you enable Sarvam visual analysis and choose **Analyze keyframe**, Chirp sends that approved frame to Clef for shot scores and to GLM-5.3 Flash for a visual description. Review frames for private content before sending them.
+4. Open a verified post and choose **Make video**. Pick **Full Project** or **Build Update**, then select **Generate storyboard**. Sarvam 105B chooses beats and shots from the project evidence, writes a conversational script, and checks the spoken lines. The storyboard shows the narration and its evidence. It uses a brief evidence card if suitable opening footage is missing. Trim, swap, reorder, remove, or lock beats.
+5. Choose **Bulbul creator voice**, captions only, or attach recorded takes. Watch the local portrait preview, then choose **Export MP4**. Chirp checks the draft and media again before saving. Attach the exported file yourself when you are ready to share it.
+
+### Adaptive narration and timed reveals
+
+The Director keeps ordinary Bulbul narration around **1.42×**. It can slow an important clause around a technical decision, setback, result, or measurement. The storyboard shows the pace and planned pause for each clause. Chirp trims synthesis padding before adding those pauses, then cuts each voiced shot to the assembled narration.
+
+To time a reveal, enter **Reveal at source second** and its **Spoken reveal phrase** on the clip, then select **Apply timing**. Enable **Use Saaras for caption and reveal timing** and preview the video. Saaras aligns the final assembled narration. When a phrase matches uniquely, Chirp reaches the marked frame on that phrase. A verified metric can also get a timed on-screen callout. The preview reports when it found a match, and ordinary clip cuts remain available when timing is unavailable.
+
+### Try the Tidepool fixture
+
+Run `npm run demo` to try both presets offline. On Windows, the demo can use the computer’s own voice.
+
+For a repeatable live test, generate a fixture with a prepared SQLite database, verified drafts, three stills, and two short clips. Install FFmpeg on PATH to generate these inputs. The renderer plays and exports the prepared fixture without FFmpeg.
+
+```powershell
+npm run fixture:video -- smoke/Chirp-Adaptive-Test
+npm run smoke:video -- --fixture=smoke/Chirp-Adaptive-Test --live-director --editorial --adaptive --export --preset=full_project
+```
+
+Set `SARVAM_API_KEY` in the environment or in the repository’s `.env` file. The smoke test starts from a disposable fixture copy, generates the storyboard with live Sarvam 105B, checks the reveals, and prints the exported MP4 path. Set `CHIRP_EXE` to test a packaged Windows executable. [Director test case](docs/Chirp-Director-Test-Case.md)
+
+The verified Tidepool export ran **17.45 seconds**, up from the **13.33-second Creator Cut**, using the same project evidence. The Windows build exported **1080×1920 H.264 video with AAC narration**, timed the **FAIL**, **PASS**, and **42 ms** reveals to speech, and held the ending for about **392 ms**.
+
+## Legacy replay and shorts
 
 While instant replay is on, Chirp keeps a rolling buffer of your main screen in memory. It defaults to 30 seconds, and you can choose 15, 30, or 60 seconds in **Settings → Clips**. Use the shortcut to save the current buffer. Chirp can also save a clip when it notices a moment worth asking about. Clips have no sound.
 
@@ -149,6 +178,10 @@ Now the real thing. Open **Settings**, **Project** and paste your Sarvam key. If
 | Is this worth a post? | Prism (`sarvam-prism`) | Gives a probability. Chirp speaks up at 0.7 or higher. |
 | Questions, project memory, and drafts | Sarvam 105B (`sarvam-105b`) | Analyzes commits and answers for enabled projects, writes contextual questions and nudges, and drafts posts from your diary. |
 | Say it out loud | Bulbul (`bulbul:v4-flash`) | Speaks the line in Hindi mixed with English. If it fails, the bubble still appears. |
+| Direct a video | Sarvam 105B (`sarvam-105b`) | Selects beats and approved shots, writes and checks the spoken script, and identifies moments for emphasis. |
+| Analyze an approved keyframe | Clef (`clef`) and GLM-5.3 Flash (`glm5.3-flash`) | Clef scores relevance and legibility. GLM describes what the frame shows. |
+| Narrate a video | Bulbul (`bulbul:v4-flash`) | Synthesizes speech by clause at the pace set for each beat. |
+| Time captions and reveals | Saaras (`saaras:v4`) | Returns word timestamps for the assembled synthesized narration when timing is enabled. |
 
 For spoken Hinglish post nudges, Sarvam 105B can write Roman Hindi for the bubble and Devanagari for Bulbul's voice.
 
@@ -158,7 +191,9 @@ Prism judges whether local commits or a burst of edits are worth a post. Project
 
 ## What leaves your computer
 
-**Your voice.** Chirp listens only between **Speak** and **Done**, for 29 seconds at most. That recording goes to Sarvam to be turned into text. Chirp keeps it in memory until it has the text and never writes it to disk.
+**Diary answers.** Chirp records up to 29 seconds between **Speak** and **Done**. That recording goes to Sarvam to be turned into text. Chirp keeps it in memory until it has the text.
+
+**Hands-free capture.** Windows recognizes the two capture commands locally during a session you enable. Chirp shows when the microphone is listening and discards command audio after processing. Captured screen clips are silent.
 
 **Your diary.** Answers are stored in local SQLite under Chirp's app data. Chirp imports existing JSON diary entries and keeps their original wording. When you ask for a post, Chirp sends unused answers to Sarvam for drafting. You can delete an answer from the Diary screen.
 
@@ -168,7 +203,9 @@ Prism judges whether local commits or a burst of edits are worth a post. Project
 
 **Your screen.** When the penguin suggests a post, Chirp takes a screenshot of your main screen for the post. It stays in memory on your computer and is never sent to Sarvam. You see it with the draft and can swap it for a single window or remove it. Check it for anything private before you paste. You can turn screenshots off in the settings.
 
-**Your clips.** The instant replay is off until you turn it on. Clips stay on your computer: they are never sent to Sarvam and nothing is uploaded. They show whatever was on your screen, which can include keys and private messages, so watch a clip or short to the end before you post it. Deleting a diary entry moves its clip to the bin.
+**Video inputs and exports.** Chirp stores approved footage and its project links locally. The Director sends selected evidence and media metadata to Sarvam 105B. If you enable visual analysis and select **Analyze keyframe**, Chirp sends that approved frame to Clef and GLM. Bulbul receives the spoken script for stock narration. Enabling Saaras timing sends the assembled synthesized narration for word timestamps. Preview and MP4 export run locally.
+
+**Legacy replay clips.** Instant replay is off until you turn it on. Its diary clips stay on your computer. Watch them before sharing because they may show private information. Deleting a diary entry moves its clip to the bin.
 
 **Your key** is encrypted with your system's own storage. You can put it in a `.env` file instead; copy `.env.example` to start.
 
@@ -181,7 +218,7 @@ Chirp has no server and never posts for you.
 - LinkedIn's prefill link is undocumented. Chirp always copies the draft too, so you can paste it.
 - An answer can be 29 seconds long. **Say more** adds another.
 - Chirp only knows how long you spent on a file since it was started.
-- Clips show your main screen only.
+- Legacy instant replay captures the main screen. Video studio captures the window and crop you approve.
 - Chirp watches one folder at a time, and it has to be a Git repository.
 
 ## Code
@@ -194,6 +231,7 @@ Chirp has no server and never posts for you.
 | `src/main` | Electron app: tray, window, settings, diary, opening the compose page |
 | `src/renderer` | The penguin, its bubble and the tour |
 | `src/settings` | The settings window |
-| `src/studio` | A hidden window that keeps the last 30 seconds of the screen and cuts the short, with [Mediabunny](https://mediabunny.dev) |
+| `src/video` | Video Director, storyboard, narration pacing, media library, and test fixtures |
+| `src/studio` | Screen replay, narration assembly, and local MP4 rendering with WebCodecs and [Mediabunny](https://mediabunny.dev) |
 
 `npm test` runs the tests. `npm run smoke` starts the real app in sample mode, takes the tour, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it on Windows after every push, once from the code and once with the installed app. `npm run package:win` and `scripts/installer.nsi` build the installer. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.

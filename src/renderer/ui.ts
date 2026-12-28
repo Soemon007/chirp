@@ -454,6 +454,7 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
     s.grounded && h('div', { class: 'row' },
       button('Save edits', 'link', () => { if (!open.disabled) chirp.send({ type: 'post-save', text: area.value }); }),
       button('Regenerate', 'link', () => chirp.send({ type: 'post-variant', platform: s.platform, language: s.language, regenerate: true })),
+      button('Make video', 'link', () => chirp.send({ type: 'post-video', text: area.value })),
       button('Change story', 'link', () => chirp.send({ type: 'write-post' }))),
     picturePart(s),
     s.clip && !s.choices && h('div', { class: 'picture' }, player(s.clip), h('div', { class: 'about' }, h('span', {}, 'Watch it, then drag it into the post.'),

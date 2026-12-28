@@ -73,6 +73,7 @@ export type UiAction =
   | { type: 'post-quick'; platform?: Platform }
   | { type: 'post-resume'; id: string }
   | { type: 'post-save'; text: string }
+  | { type: 'post-video'; text: string }
   | { type: 'copy'; what: ClipboardHolds }
   | { type: 'picture-list' }
   | { type: 'picture-pick'; id: string }

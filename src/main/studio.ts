@@ -2,6 +2,7 @@ import { BrowserWindow, desktopCapturer, ipcMain, powerMonitor, screen, session,
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Footage, StudioJob, StudioNews } from '../shared/studio';
+import type { AudioPart, CaptureRegion, StoryRender } from '../video/types';
 
 const RETRY_MS = 4000;
 const SAVE_MS = 15_000;
@@ -18,13 +19,15 @@ export class Studio {
   private live = false;
   private retry: NodeJS.Timeout | undefined;
   private lastId = 0;
+  private selected: { id: string; region: CaptureRegion } | null = null;
+  private sourceGeneration = 0;
   private readonly jobs = new Map<number, { done(f: Footage | null): void; failed(e: Error): void; progress?(part: number): void }>();
 
   /** `changed` hears whether the screen is really being kept right now. */
-  constructor(private readonly changed: (on: boolean) => void) {
+  constructor(private readonly changed: (on: boolean) => void, private readonly mode: 'replay' | 'story' = 'replay') {
     ipcMain.on('studio:news', (e, news: StudioNews) => { if (this.win && e.senderFrame === this.win.webContents.mainFrame) this.hear(news); });
     // Nobody is building behind a locked screen.
-    const leave = () => { this.away = true; this.apply(); };
+    const leave = () => { this.away = true; if (this.mode === 'story') this.stopWindow(); else this.apply(); };
     const back = () => { this.away = false; this.apply(); };
     powerMonitor.on('lock-screen', leave);
     powerMonitor.on('suspend', leave);
@@ -65,6 +68,53 @@ export class Studio {
     return footage;
   }
 
+  async selectWindow(id: string, region: CaptureRegion) {
+    if (this.mode !== 'story' || this.away) throw new Error('Screen capture is paused.');
+    this.stopWindow();
+    const selected = (this.selected = { id, region });
+    const generation = this.sourceGeneration;
+    try {
+      await this.open();
+      if (this.selected !== selected) throw new Error('The capture source changed.');
+      this.send({ do: 'keep', seconds: 15 });
+      await this.win!.webContents.executeJavaScript(`startReplay(${JSON.stringify(region)})`, true);
+      if (generation !== this.sourceGeneration) throw new Error('The capture source changed.');
+      this.live = true;
+      this.changed(true);
+    } catch (error) {
+      if (this.selected === selected) this.stopWindow();
+      throw error;
+    }
+  }
+
+  stopWindow() {
+    this.sourceGeneration++;
+    this.selected = null;
+    this.live = false;
+    this.send({ do: 'stop' });
+    this.changed(false);
+  }
+
+  async still(posterOnly = false) { return this.live ? this.job((id) => ({ do: 'still', id, posterOnly }), undefined, SAVE_MS) : null; }
+  async record(seconds: number) { return this.live ? this.job((id) => ({ do: 'record', id, seconds }), undefined, SAVE_MS) : null; }
+
+  async probe(bytes: Uint8Array, mime: string) {
+    await this.open();
+    return this.job((id) => ({ do: 'probe', id, bytes, mime }), undefined, 25_000);
+  }
+
+  async render(edit: StoryRender, progress: (part: number) => void, signal: AbortSignal) {
+    await this.open();
+    signal.throwIfAborted();
+    return this.job((id) => ({ do: 'story', id, edit }), progress, 240_000, signal);
+  }
+
+  async assemble(parts: AudioPart[][], signal: AbortSignal) {
+    await this.open();
+    signal.throwIfAborted();
+    return this.job((id) => ({ do: 'assemble', id, parts }), undefined, 25_000, signal);
+  }
+
   close() {
     clearTimeout(this.retry);
     this.wanted = this.running = this.live = false;
@@ -89,6 +139,7 @@ export class Studio {
   }
 
   private lost(why: string) {
+    if (this.mode === 'story') { this.stopWindow(); return; }
     if (!this.running) return;
     console.warn('Chirp: the replay stopped.', why);
     this.running = this.live = false;
@@ -98,9 +149,18 @@ export class Studio {
 
   private open(): Promise<void> {
     if (this.win && this.loaded) return this.loaded;
-    const own = session.fromPartition('studio'); // not persisted
+    const own = session.fromPartition(this.mode === 'story' ? 'chirp-story-studio' : 'studio'); // not persisted
     own.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'media' || permission === 'display-capture'));
-    own.setDisplayMediaRequestHandler((_request, done) => {
+    own.setDisplayMediaRequestHandler((request, done) => {
+      if (this.mode === 'story') {
+        const approved = this.selected;
+        if (!approved || request.frame !== this.win?.webContents.mainFrame) { done({}); return; }
+        void desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } }).then((sources) => {
+          const source = sources.find((item) => item.id === approved.id);
+          done(this.selected === approved && source ? { video: source } : {});
+        }, () => done({}));
+        return;
+      }
       const id = String(screen.getPrimaryDisplay().id);
       desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).then((sources) => {
         const source = sources.find((s) => s.display_id === id) ?? sources[0];
@@ -127,16 +187,19 @@ export class Studio {
 
   private send(job: StudioJob) { this.win?.webContents.send('studio:job', job); }
 
-  private job(make: (id: number) => StudioJob, progress?: (part: number) => void, limit?: number): Promise<Footage | null> {
+  private job(make: (id: number) => StudioJob, progress?: (part: number) => void, limit?: number, signal?: AbortSignal): Promise<Footage | null> {
     const id = ++this.lastId;
     return new Promise((done, failed) => {
-      const timer = limit ? setTimeout(() => { this.jobs.delete(id); failed(new Error('The studio took too long')); }, limit) : undefined;
+      const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); this.jobs.delete(id); };
+      const cancel = () => { this.send({ do: 'cancel', id }); cleanup(); failed(new Error('The render was cancelled.')); };
+      const timer = limit ? setTimeout(() => { this.send({ do: 'cancel', id }); cleanup(); failed(new Error('The studio took too long')); }, limit) : undefined;
       this.jobs.set(id, {
-        done: (f) => { clearTimeout(timer); done(f); },
-        failed: (e) => { clearTimeout(timer); failed(e); },
+        done: (f) => { cleanup(); done(f); },
+        failed: (e) => { cleanup(); failed(e); },
         ...(progress ? { progress } : {}),
       });
-      this.send(make(id));
+      if (signal?.aborted) cancel();
+      else { signal?.addEventListener('abort', cancel, { once: true }); this.send(make(id)); }
     });
   }
 

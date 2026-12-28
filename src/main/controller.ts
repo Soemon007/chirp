@@ -6,6 +6,7 @@ import { sentSummary } from './summary';
 import type { DiaryAccess } from './diary';
 import { PostProblem, type PostService } from '../posts/service';
 import type { GroundedDraft, PostRequest } from '../posts/types';
+import type { VideoSource } from '../video/types';
 
 export interface Nudge { ctx: ActivityContext; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3 }
 
@@ -23,6 +24,7 @@ export type Picture = PictureView;
 
 export interface ControllerDeps {
   posts?(): PostService | null;
+  openVideo?(source: () => VideoSource): Promise<void>;
   push(state: UiState): void;
   brain(): Brain;
   redact(ctx: ActivityContext): ActivityContext;
@@ -288,6 +290,24 @@ export class Controller {
     }
   }
 
+  private async makeVideo(text: string) {
+    const at = this.grounded;
+    if (!at || this.state.view !== 'draft' || !this.deps.openVideo) return;
+    if (text.trim() !== at.draft.text.trim()) {
+      this.showGrounded('Verify and save the edited text before making a video.');
+      return;
+    }
+    try {
+      const revision = at.draft.revisionId;
+      if (!revision) throw new PostProblem('Save this verified draft before making a video.');
+      await this.deps.openVideo(() => at.service.videoSource(at.id, revision));
+    } catch (error) {
+      if (this.grounded === at && this.state.view === 'draft') {
+        this.showGrounded(error instanceof PostProblem ? error.message : this.deps.friendly(error));
+      }
+    }
+  }
+
   /** `change`: ask for another folder although there is one. */
   showSetup(error?: string, change = false) {
     this.show({ view: 'setup', ...this.deps.setup(), ...(error ? { error } : {}), ...(change ? { change } : {}) });
@@ -375,6 +395,9 @@ export class Controller {
         return;
       case 'post-save':
         if (this.state.view === 'draft') void this.saveGrounded(a.text);
+        return;
+      case 'post-video':
+        void this.makeVideo(a.text);
         return;
       case 'post-resume':
         if (this.state.view === 'post-scope' && this.postScope) {

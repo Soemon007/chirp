@@ -1,5 +1,5 @@
 import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, safeStorage, shell, systemPreferences } from 'electron';
-import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createReadStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -35,9 +35,17 @@ import { isSample, Preview } from './preview';
 import { piece, Reel } from './reel';
 import { Studio } from './studio';
 import { PerchWindow } from './window';
+import { VideoDesk } from './video-desk';
+import { headHash } from '../watch/git';
+import { copyVideoFixture, fixtureDatabase } from '../video/fixture';
+import type { Preset } from '../video/types';
 
 /** Shows the character on its own with made-up content: no key, folder or commits. The packaged preview sets this in its package.json. */
-const demo = process.argv.includes('--demo');
+const fixtureDirectory = process.argv.find((arg) => arg.startsWith('--video-fixture='))?.slice('--video-fixture='.length);
+const fixtureProfile = fixtureDirectory ? mkdtempSync(join(app.getPath('temp'), 'chirp-director-session-')) : null;
+if (fixtureProfile && !process.argv.some((arg) => arg.startsWith('--user-data-dir'))) app.setPath('userData', fixtureProfile);
+const liveFixtureDirector = !!fixtureDirectory && process.argv.includes('--live-director');
+const demo = process.argv.includes('--demo') || !!fixtureDirectory;
 const preview = demo || process.argv.includes('--preview') || JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).preview === true;
 const forcedMock = preview || process.argv.includes('--mock');
 /** Filming aid: every commit can nudge, instead of one nudge per couple of hours. */
@@ -50,7 +58,10 @@ const MANY_CLIPS = 60;
 /** Something to tell the user as it is. */
 class Plain extends Error {}
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'chirp-clip', privileges: { standard: true, secure: true, stream: true } }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'chirp-clip', privileges: { standard: true, secure: true, stream: true } },
+  { scheme: 'chirp-video', privileges: { standard: true, secure: true, stream: true } },
+]);
 
 function friendly(e: unknown): string {
   if (e instanceof Plain) return e.message;
@@ -68,8 +79,12 @@ function vault(): KeyVault | null {
 }
 
 async function start() {
-  const settings = new Settings(join(app.getPath('userData'), 'settings.json'), vault());
+  const data = fixtureProfile ?? app.getPath('userData');
+  const fixture = fixtureDirectory ? await copyVideoFixture(fixtureDirectory, data) : null;
+  const settings = new Settings(join(data, 'settings.json'), vault());
   const envKey = forcedMock ? null : loadApiKey([app.getAppPath(), process.cwd()]);
+  const fixtureDirectorKey = liveFixtureDirector ? loadApiKey([app.getAppPath(), process.cwd()]) : null;
+  if (liveFixtureDirector && !fixtureDirectorKey) throw new Plain('Set SARVAM_API_KEY or launch from the Chirp folder with its .env file to test the live Director.');
   const apiKey = () => settings.key ?? envKey;
   /** Sample text instead of Sarvam. */
   const mock = () => forcedMock || (settings.sample && !apiKey());
@@ -114,12 +129,12 @@ async function start() {
     return { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds };
   };
   const perch = new PerchWindow(settings.spot, await readDockWidth(), (spot) => { settings.spot = spot; settingsWindow.refresh(); }, look());
-  const data = app.getPath('userData');
   mkdirSync(data, { recursive: true });
   let demoPosts: PostService | null = null;
+  let demoProjectId: string | null = null;
   if (demo) {
-    const store = (memoryStore = new MemoryStore(':memory:'));
-    const id = seedDemoPosts(store);
+    const store = (memoryStore = new MemoryStore(fixture ? join(data, fixtureDatabase) : ':memory:'));
+    const id = demoProjectId = fixture?.projectId ?? seedDemoPosts(store);
     diary = new MemoryDiary(store, id, join(data, 'diary-posters'), [], () => {});
     demoPosts = new PostService(store, id, new DemoPostClient(), '#BuildInPublic');
   }
@@ -132,6 +147,27 @@ async function start() {
   let replayPaused = false;
   const showDot = (saved = false) => perch.replay(!settings.replay || !folder() ? 'off' : saved ? 'saved' : studio.keeping ? 'on' : 'paused');
   const studio = new Studio(() => showDot());
+  const openSampleSource = async (preset: Preset) => {
+    const service = demoPosts!;
+    const saved = fixture?.drafts[preset];
+    if (saved) return () => service.videoSource(saved.planId, saved.draftId);
+    const result = await service.start({ category: preset, platform: 'linkedin', language: 'english', tone: 'storytelling' }, true);
+    if (result.kind !== 'ready' || !result.draft.revisionId) throw new Error('The Tidepool sample draft is unavailable.');
+    const revision = result.draft.revisionId;
+    return () => service.videoSource(result.id, revision);
+  };
+  const video = new VideoDesk(data, () => {
+    const store = memoryStore;
+    const id = demoProjectId ?? memoryProject?.id;
+    if (!store || !id) return null;
+    const key = fixtureDirectorKey ?? (mock() ? null : apiKey());
+    return { id, store, sample: demo, client: key ? new SarvamClient(key) : null,
+      preparedFixture: !!fixture, requireLiveDirector: liveFixtureDirector,
+      ...(demoPosts && { sampleSource: openSampleSource }),
+    };
+  }, (on, microphone) => tray.capture(on, microphone));
+  perch.win.webContents.on('audio-state-changed', (event) => video.setCompanionAudible(event.audible));
+  protocol.handle('chirp-video', (request) => video.serve(request));
   const watchScreen = () => {
     studio.keep(settings.replay && !replayPaused && !settings.paused && !!folder(), settings.prefs.clipSeconds);
     showDot();
@@ -226,6 +262,7 @@ async function start() {
   let nudged = false;
 
   const controller = new Controller({
+    openVideo: (source) => video.open(source),
     posts: () => {
       if (demoPosts) return demoPosts;
       const project = memoryProject;
@@ -282,8 +319,10 @@ async function start() {
     tour: () => controller.showTour('tour'),
     togglePause: () => { settings.paused = !settings.paused; settle(); watch(); },
     toggleReplay: () => void turnReplay(!settings.replay),
-    saveClip: () => void saveClip(),
+    saveClip: () => { if (!video.pinIfCapturing()) void saveClip(); },
     makeShort: () => void controller.makeShort(),
+    videoDesk: () => { void video.open().catch((error) => controller.showError(new Plain(friendly(error)))); },
+    stopVideoCapture: () => video.pause(),
     openClips: () => openClips(),
     startOver: () => { show?.stop(); pretendFolder = null; diary = new Diary(); settle(); controller.showTour('welcome'); },
   });
@@ -323,6 +362,7 @@ async function start() {
       case 'folder': return controller.showSetup(undefined, true);
       case 'tour': settingsWindow.close(); return controller.showTour('tour');
       case 'clips': return openClips();
+      case 'video-studio': return void video.open().catch((error) => controller.showError(new Plain(friendly(error))));
       case 'get-key': return void shell.openExternal(KEY_PAGE);
       case 'reset-spot': settings.spot = null; return perch.resetSpot();
       case 'reset': {
@@ -359,7 +399,7 @@ async function start() {
     settle();
   }
 
-  const KEY_ACTIONS = { tellKeys: () => summon(), clipKeys: () => void saveClip() };
+  const KEY_ACTIONS = { tellKeys: () => summon(), clipKeys: () => { if (!video.pinIfCapturing()) void saveClip(); } };
   function registerKeys() {
     globalShortcut.unregisterAll();
     for (const key of ['tellKeys', 'clipKeys'] as const) {
@@ -399,6 +439,7 @@ async function start() {
       for (const [index, file] of files.entries()) sqliteDiary.import(file, index === 0 ? diary.all() : new Diary(file).all());
       diary = sqliteDiary;
       memoryProject = { id, location, folder: path };
+      video.sync();
       restartMemory();
     } catch {
       if (generation === watchGeneration) memoryProblem = 'Project memory is unavailable. Check the project folder and local storage.';
@@ -428,6 +469,7 @@ async function start() {
       } else {
         memoryWorker?.stop();
         store.disable(project.id);
+        video.pause();
       }
       restartMemory();
     } catch {
@@ -450,7 +492,7 @@ async function start() {
     const client = new SarvamClient(key);
     const worker: MemoryWorker = new MemoryWorker({
       store, project: project.id, location: project.location, client,
-      language: () => settings.language, changed: () => settingsWindow.refresh(),
+      language: () => settings.language, changed: () => { settingsWindow.refresh(); video.linkCheckpoints(); },
       question: (q, signal) => presentMemoryQuestion(q, store, project, worker, client, signal),
     });
     memoryWorker = worker;
@@ -491,13 +533,15 @@ async function start() {
       diaryFolder = folder;
       diary = new Diary(folder ? Diary.fileFor(data, folder) : null);
       memoryProject = null;
+      video.sync();
       memoryBusy = false;
       memoryProblem = null;
     }
+    if (settings.paused) video.pause();
     if (folder && !forcedMock) void prepareMemory(folder, generation);
     if (folder && isSetUp()) {
       nudger = new Nudger({ repoPath: folder, brain, language: () => settings.language, store: settings.storeFor(folder), moments: () => diary.waiting().length,
-        checkpoint: () => memoryWorker?.wake(),
+        checkpoint: () => { video.markCommit(() => headHash(folder)); memoryWorker?.wake(); },
         semanticQuestions: () => memoryWorker !== null,
         voice: () => settings.prefs.voice, pushy: () => settings.prefs.pushy,
         // Sample text costs nothing, so there every commit can count.
@@ -633,6 +677,7 @@ async function start() {
   app.on('will-quit', () => {
     ++watchGeneration;
     memoryWorker?.stop();
+    video.close();
     memoryStore?.close();
     globalShortcut.unregisterAll(); nudger?.stop(); show?.stop(); badge.off(); studio.close();
   });
@@ -645,7 +690,8 @@ async function start() {
   if (show) {
     updateTray();
     settle(); // takes the icon off a folder that a crash left behind
-    if (demo) void controller.writePost();
+    if (fixture) await video.open(await openSampleSource('full_project'));
+    else if (demo) void controller.writePost();
     else if (settings.toured) controller.showSetup();
     else controller.showTour('welcome');
     return;
@@ -669,5 +715,8 @@ if (!app.requestSingleInstanceLock()) {
   if (process.platform === 'darwin') app.dock?.hide();
   else Menu.setApplicationMenu(null);
   app.on('window-all-closed', () => { /* Lives in the tray until Quit. */ });
-  void app.whenReady().then(start);
+  void app.whenReady().then(start).catch((error: unknown) => {
+    dialog.showErrorBox('Chirp could not start', error instanceof Error ? error.message : 'Check the project and try again.');
+    app.quit();
+  });
 }
