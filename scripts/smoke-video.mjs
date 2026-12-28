@@ -249,4 +249,6 @@ try {
   for (const socket of sockets) socket.close();
   app.kill();
   fixture?.kill();
+  const gone = await until('Chirp to quit', () => app.exitCode !== null || app.signalCode !== null, 15_000).catch(() => false);
+  if (!gone) { app.kill('SIGKILL'); console.error('Chirp did not quit.'); process.exitCode = 1; }
 }
