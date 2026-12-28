@@ -25,7 +25,7 @@ jobs:
         continue-on-error: true
         env: { WHAT: "${{ matrix.what }}" }
         run: |
-          (sleep 45; screencapture -x mid.png) &
+          (sleep 45; screencapture -x mid.png; ps -axo pid,ppid,etime,stat,command | grep -i "[E]lectron" | cut -c1-260 | sed "s|.*node_modules|(sleep 45; screencapture -x mid.png) &|"; P=$(pgrep -f chirp-capture-fixture\|fixture-profile | head -1); [ -n "$P" ] && sample $P 1 -mayDie 2>/dev/null | sed -n 1,45p) &
           case $WHAT in
             capture) npm run smoke:video -- --capture ;;
             fixture) which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg >/dev/null 2>&1; npm run fixture:video -- smoke/fx && npm run smoke:video -- --fixture=smoke/fx --export --preset=full_project ;;
