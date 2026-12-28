@@ -134,6 +134,37 @@ const migrations = [`
     PRIMARY KEY(project_id, aspect_id),
     FOREIGN KEY(project_id, aspect_id) REFERENCES aspects(project_id, id) ON DELETE CASCADE
   );
+`, `
+  ALTER TABLE post_drafts ADD COLUMN verified_sources TEXT;
+  CREATE TABLE video_assets (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, recorded_at TEXT NOT NULL, expires_at TEXT, manifest TEXT NOT NULL,
+    PRIMARY KEY(project_id,id)
+  );
+  CREATE INDEX video_assets_recent ON video_assets(project_id,recorded_at DESC);
+  CREATE TABLE video_event_links (
+    project_id TEXT NOT NULL, asset_id TEXT NOT NULL, event_id TEXT NOT NULL,
+    relation TEXT NOT NULL CHECK(relation IN ('illustration','proof','later_demo')),
+    PRIMARY KEY(project_id,asset_id,event_id),
+    FOREIGN KEY(project_id,asset_id) REFERENCES video_assets(project_id,id) ON DELETE CASCADE,
+    FOREIGN KEY(project_id,event_id) REFERENCES development_events(project_id,id) ON DELETE CASCADE
+  );
+  CREATE TABLE video_storyboards (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, draft_id TEXT NOT NULL REFERENCES post_drafts(id) ON DELETE CASCADE,
+    preset TEXT NOT NULL, plan TEXT NOT NULL, updated_at TEXT NOT NULL,
+    PRIMARY KEY(project_id,id), UNIQUE(project_id,draft_id,preset)
+  );
+`, `
+  CREATE TABLE video_render_jobs (
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, storyboard_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('preview','export')),
+    state TEXT NOT NULL CHECK(state IN ('running','done','failed','cancelled')),
+    changed_at TEXT NOT NULL, error TEXT,
+    PRIMARY KEY(project_id,id),
+    FOREIGN KEY(project_id,storyboard_id) REFERENCES video_storyboards(project_id,id) ON DELETE CASCADE
+  );
 `];
 
 export function migrate(db: DatabaseSync) {

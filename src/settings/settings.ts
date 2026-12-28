@@ -160,6 +160,8 @@ const SECTIONS: [string, HTMLElement[]][] = [
     choice('clipSeconds', 'Clip length', '', minutes),
     toggle('candid', 'Save clips by itself', 'When Chirp asks about a moment. Off, only your shortcut saves one.'),
     row('Your clips', 'Ordinary video files, only on this computer.', null, (ids) => h('button', { type: 'button', id: ids.control, class: 'plain', onclick: () => send({ type: 'clips' }) }, 'Open folder')),
+    row('Project video', 'Choose a window, capture footage, or review project media.', null, (ids) =>
+      h('button', { type: 'button', id: ids.control, class: 'plain', onclick: () => send({ type: 'video-studio' }) }, 'Open Video studio')),
   ]],
   ['Shortcuts', [
     shortcut('tellKeys', 'Tell Chirp something', 'Click the button, then press the keys you want.'),

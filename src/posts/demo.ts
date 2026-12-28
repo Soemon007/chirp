@@ -62,7 +62,7 @@ const storyTitle: Record<PostPlan['post_type'], string> = {
   experiment_results: 'Benchmarking Tidepool’s refresh', learning_experience: 'Measure the refresh path first', feature_launch: 'Tidepool adds cached forecasts',
 };
 const categoryOrder: Record<PostPlan['post_type'], string[]> = {
-  full_project: [lines.failure, lines.approach, lines.metric], build_update: [lines.approach, lines.success],
+  full_project: [lines.failure, lines.approach, lines.success, lines.metric], build_update: [lines.approach, lines.success],
   technical_deep_dive: [lines.approach, lines.metric], failure_to_breakthrough: [lines.failure, lines.success],
   experiment_results: [lines.experiment, lines.metric], learning_experience: [lines.learning], feature_launch: [lines.approach, lines.success],
 };

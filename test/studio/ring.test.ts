@@ -42,4 +42,16 @@ describe('Ring', () => {
     ring.clear();
     expect(ring.cut(60_000)).toEqual([]);
   });
+
+  it('records only from a keyframe after the voice command and stops at the requested cut', () => {
+    const ring = new Ring(15_000);
+    for (let at = 0; at <= 9000; at += 1000) {
+      ring.push({ key: at % 2000 === 0, at, data: new Uint8Array([at / 1000]) });
+    }
+    const cut = ring.recorded(2500, 7500);
+    expect(cut[0]).toMatchObject({ key: true, at: 0, data: new Uint8Array([4]) });
+    const last = cut.at(-1)!;
+    expect(last.data).toEqual(new Uint8Array([7]));
+    expect(last.at + last.duration).toBeCloseTo(3.5);
+  });
 });

@@ -1,0 +1,750 @@
+import { BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, extname, join } from 'node:path';
+import { Readable } from 'node:stream';
+import { redactSecrets } from '../core/redact';
+import type { SarvamClient } from '../core/sarvam';
+import type { MemoryStore } from '../memory/store';
+import type { Footage } from '../shared/studio';
+import type { CaptureWindow, DeskAction, DeskState } from '../video/desk-ipc';
+import { checkPlan, direct, eligibleShot } from '../video/director';
+import { writeNarration } from '../video/narration';
+import { alignmentClips } from '../video/pacing';
+import { spokenLine } from '../video/types';
+import { assetId, MAX_ASSET_BYTES, VideoLibrary } from '../video/library';
+import { samplePanel, shotNote, tidepoolPanels } from '../video/sample';
+import { validRegion, type AudioPart, type MediaAsset, type Preset, type RenderShot, type SpokenWord, type StoryAudio, type VideoPlan, type VideoSource } from '../video/types';
+import { piece } from './reel';
+import { Studio } from './studio';
+import { sampleNarration, VideoVoice } from './video-voice';
+
+interface VideoProject {
+  id: string;
+  store: MemoryStore;
+  sample: boolean;
+  client: SarvamClient | null;
+  preparedFixture?: boolean;
+  requireLiveDirector?: boolean;
+  sampleSource?: (preset: Preset) => Promise<() => VideoSource>;
+}
+
+const mediaTypes: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
+const link = (id: string, kind: 'media' | 'poster' | 'preview') => `chirp-video://${kind}/${id}`;
+const errorText = (e: unknown) => e instanceof Error ? redactSecrets(e.message).slice(0, 220) : 'The video operation failed.';
+const hash = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
+
+export class VideoDesk {
+  private win: BrowserWindow | null = null;
+  private readonly studio: Studio;
+  private readonly voice: VideoVoice;
+  private viewProject = '';
+  private library: VideoLibrary | null = null;
+  private story: (() => VideoSource) | null = null;
+  private plan: VideoPlan | null = null;
+  private preset: Preset = 'full_project';
+  private narration: DeskState['narration'] = 'captions';
+  private visualEnabled = false;
+  private alignEnabled = false;
+  private windows: CaptureWindow[] = [];
+  private source: CaptureWindow | null = null;
+  private session = 0;
+  private captureBusy = false;
+  private busy: AbortController | null = null;
+  private status = '';
+  private progress: number | null = null;
+  private preview: { id: string; bytes: Uint8Array; fingerprint: string; syncedReveals: number } | null = null;
+  private readonly recorded = new Map<string, Uint8Array>();
+  private readonly spoken = new Map<string, Uint8Array>();
+  private readonly aligned = new Map<string, SpokenWord[] | undefined>();
+  private stableTimer: NodeJS.Timeout | null = null;
+  private sampling = false;
+  private previousFrame: Buffer | null = null;
+  private savedFrame: Buffer | null = null;
+  private readonly automatic: number[] = [];
+  private captureFolder: string | null = null;
+  private captureProvenance: MediaAsset['capture'];
+  private companionAudible = false;
+
+  constructor(private readonly data: string, private readonly current: () => VideoProject | null,
+    private readonly captureChanged: (on: boolean, microphone: boolean) => void) {
+    this.studio = new Studio((on) => { if (!on && this.source) this.endCapture('Capture paused. Confirm the window again to resume.'); }, 'story');
+    this.voice = new VideoVoice((intent) => {
+      if (!this.source || !this.voice.listening || this.captureBusy || this.companionAudible ||
+        this.win?.webContents.isCurrentlyAudible()) return;
+      void this.capture(intent).catch((error) => this.message(errorText(error)));
+    }, () => this.message('Voice Capture stopped.'));
+    ipcMain.handle('video:action', (event, raw: unknown) => {
+      if (!this.win || event.senderFrame !== this.win.webContents.mainFrame) return null;
+      return this.handle(raw);
+    });
+    const displayChanged = () => { if (this.source) this.endCapture('Display changed. Confirm the window and crop again.'); };
+    screen.on('display-added', displayChanged);
+    screen.on('display-removed', displayChanged);
+    screen.on('display-metrics-changed', displayChanged);
+    powerMonitor.on('lock-screen', () => { if (this.source) this.endCapture('Capture paused when the computer locked.'); });
+  }
+
+  async open(story?: () => VideoSource) {
+    this.sync();
+    const project = this.current();
+    if (story) {
+      const next = story();
+      if (!project || next.projectId !== project.id) throw new Error('Switch back to this draft’s project.');
+      let previous = '';
+      try { previous = this.story?.().draftId ?? ''; } catch { /* Replace a stale draft with the new selection. */ }
+      if (previous !== next.draftId) this.selectStory(story);
+    }
+    if (this.win) { this.win.show(); this.win.focus(); this.push(); return; }
+    const win = this.win = new BrowserWindow({ width: 1140, height: 850, minWidth: 720, minHeight: 600, show: false,
+      title: 'Chirp Video', backgroundColor: '#101418',
+      webPreferences: { preload: join(__dirname, 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (event) => event.preventDefault());
+    win.on('closed', () => {
+      if (this.win !== win) return;
+      this.win = null;
+      this.endCapture();
+      this.busy?.abort();
+      this.preview = null;
+      this.recorded.clear();
+    });
+    await win.loadFile(join(__dirname, 'video', 'desk.html'));
+    if (this.win === win) { win.show(); this.push(); }
+  }
+
+  private selectStory(story: () => VideoSource) {
+    const next = story();
+    this.busy?.abort();
+    this.story = story;
+    this.preset = next.category === 'build_update' ? 'build_update' : 'full_project';
+    this.plan = this.current()?.store.storyboard(next.projectId, next.draftId, this.preset) ?? null;
+    this.recorded.clear();
+    this.preview = null;
+    this.status = '';
+  }
+
+  sync() {
+    const project = this.current();
+    const id = project?.id ?? '';
+    if (this.viewProject === id) return;
+    this.endCapture();
+    this.busy?.abort();
+    this.viewProject = id;
+    this.story = null;
+    this.plan = null;
+    this.preview = null;
+    this.windows = [];
+    this.recorded.clear();
+    this.spoken.clear();
+    this.aligned.clear();
+    this.narration = 'captions';
+    this.visualEnabled = false;
+    this.alignEnabled = false;
+    this.library = project ? new VideoLibrary(project.store, id, this.data) : null;
+    if (project) project.store.recoverVideoRenders(project.id);
+    void this.library?.reconcile().then(() => this.push(), () => {});
+    this.push();
+  }
+
+  pause() { if (this.source) this.endCapture('Capture paused.'); }
+  setCompanionAudible(audible: boolean) { this.companionAudible = audible; }
+  pinIfCapturing(): boolean {
+    if (!this.source) return false;
+    void this.capture('pin').catch((error) => this.message(errorText(error)));
+    return true;
+  }
+  close() { this.endCapture(); this.busy?.abort(); this.studio.close(); }
+
+  private message(status: string) { this.status = status; this.push(); }
+  private push() {
+    this.captureChanged(!!this.source, this.voice.listening);
+    if (this.win && !this.win.isDestroyed()) this.win.webContents.send('video:state', this.state());
+  }
+
+  private state(): DeskState {
+    const project = this.current();
+    let story = '', events: DeskState['events'] = [], media: DeskState['media'] = [];
+    try {
+      story = this.story?.().title ?? '';
+      events = project?.store.postEvents(project.id, { limit: 24 }).map((event) => ({ id: event.id, label: event.title })) ?? [];
+      media = this.library?.list().filter((item) => !item.expiresAt || Date.parse(item.expiresAt) > Date.now()).map((item) => ({
+        ...item, ...project?.store.videoLinks(project.id, item.id)[0], poster: link(item.id, 'poster'), url: link(item.id, 'media'),
+      })) ?? [];
+    } catch { /* A stale draft is handled by the action that needs that revision. */ }
+    return { empty: !project, sample: !!project?.sample, story, preset: this.preset, narration: this.narration,
+      cloud: !!project?.client, visualEnabled: this.visualEnabled, alignEnabled: this.alignEnabled,
+      listening: this.voice.listening, source: this.source?.name ?? null,
+      windows: this.windows, events, media, plan: this.plan, preview: this.preview ? link(this.preview.id, 'preview') : null,
+      progress: this.progress, busy: !!this.busy, status: this.status, recorded: [...this.recorded.keys()],
+      syncedReveals: this.preview?.syncedReveals ?? 0 };
+  }
+
+  private async handle(raw: unknown): Promise<DeskState> {
+    this.sync();
+    if (!raw || typeof raw !== 'object' || !('type' in raw)) return this.state();
+    const action = raw as DeskAction;
+    try {
+      if (action.type === 'cancel') this.busy?.abort();
+      else if (action.type === 'stop') this.endCapture('Capture stopped.');
+      else if (action.type === 'state') return this.state();
+      else if (this.busy && action.type !== 'voice') throw new Error('Wait for the current video operation, or cancel it.');
+      else await this.act(action);
+    } catch (error) { this.message(errorText(error)); }
+    this.push();
+    return this.state();
+  }
+
+  private async act(action: DeskAction) {
+    const library = this.library, project = this.current();
+    if (!project || !library) throw new Error('Choose a project folder first.');
+    switch (action.type) {
+      case 'windows': {
+        if (project.sample) throw new Error('Sample mode uses local Tidepool fixtures.');
+        const own = new Set(BrowserWindow.getAllWindows().map((window) => window.getMediaSourceId()));
+        const items = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 480, height: 300 } });
+        if (this.current()?.id !== project.id) return;
+        this.windows = items.filter((item) => !own.has(item.id) && !item.thumbnail.isEmpty()).slice(0, 24)
+          .map((item) => ({ id: item.id, name: item.name, preview: item.thumbnail.toDataURL() }));
+        this.status = this.windows.length ? 'Choose a window and confirm its crop.' : 'Open a project window, then look for it again.';
+        return;
+      }
+      case 'start': {
+        const source = this.windows.find((item) => item.id === action.id);
+        if (!source || !action.region || !validRegion(action.region.crop) ||
+          (action.region.mask !== null && !validRegion(action.region.mask))) throw new Error('Choose a listed window and a valid crop and mask.');
+        this.endCapture();
+        const session = this.session;
+        const region = { crop: action.region.crop, mask: action.region.mask };
+        await this.studio.selectWindow(source.id, region);
+        if (session !== this.session || this.current()?.id !== project.id) {
+          this.studio.stopWindow();
+          return;
+        }
+        this.source = source;
+        this.captureFolder = project.id;
+        this.captureProvenance = { session: randomUUID(), startedAt: new Date().toISOString(), source: redactSecrets(source.name), region };
+        this.stableTimer = setInterval(() => { void this.sampleStableFrame(); }, 750);
+        this.status = 'Capturing the approved window.';
+        return;
+      }
+      case 'voice':
+        if (action.enabled !== true) { this.voice.stop(); this.status = 'Voice Capture off.'; return; }
+        if (!this.source) throw new Error('Confirm a capture window first.');
+        await this.voice.start();
+        this.status = 'Listening for “Hey Chirp” capture commands.';
+        return;
+      case 'still': case 'clip': case 'pin': await this.capture(action.type); return;
+      case 'import': await this.importMedia(project, library); return;
+      case 'approve': {
+        const item = library.find(action.id);
+        library.saveManifest({ ...item, review: 'approved', expiresAt: null });
+        this.invalidatePreview();
+        this.status = 'Approved for the local storyboard.';
+        return;
+      }
+      case 'remove':
+        library.find(action.id);
+        this.invalidatePreview();
+        await library.delete(action.id);
+        this.status = 'Removed from the project library.';
+        return;
+      case 'attach':
+        library.find(action.id);
+        if (!['proof', 'illustration', 'later_demo'].includes(action.relation) ||
+          typeof action.eventId !== 'string' || !project.store.postEvents(project.id, { eventIds: [action.eventId], limit: 1 }).length) {
+          throw new Error('Choose an event from this project.');
+        }
+        project.store.linkVideoAsset(project.id, action.id, action.eventId, action.relation);
+        this.invalidatePreview();
+        this.status = 'Media linked to the event.';
+        return;
+      case 'visual':
+        this.visualEnabled = action.enabled === true && !!project.client;
+        if (!this.visualEnabled) this.busy?.abort();
+        return;
+      case 'align':
+        this.alignEnabled = action.enabled === true && !!project.client;
+        this.aligned.clear();
+        this.invalidatePreview();
+        return;
+      case 'analyze': await this.analyze(project, library, action.id); return;
+      case 'sample': case 'preset': {
+        if (action.preset !== 'full_project' && action.preset !== 'build_update') return;
+        if (project.sampleSource) {
+          await this.run(async (signal) => {
+            const source = await project.sampleSource!(action.preset);
+            signal.throwIfAborted();
+            this.story = source;
+            await this.seed(project, library, signal);
+          });
+        }
+        this.preset = action.preset;
+        const source = this.story?.();
+        this.plan = source ? project.store.storyboard(project.id, source.draftId, this.preset) : null;
+        this.recorded.clear();
+        this.invalidatePreview();
+        return;
+      }
+      case 'narration':
+        if (['captions', 'stock', 'recorded'].includes(action.mode)) { this.narration = action.mode; this.invalidatePreview(); }
+        return;
+      case 'generate': await this.makePlan(project, library); return;
+      case 'shot': case 'trim': case 'move': case 'lock': case 'drop': await this.edit(project, action); return;
+      case 'recorded': await this.recording(action.beatId); return;
+      case 'preview': await this.render(project, library, false); return;
+      case 'export': await this.render(project, library, true); return;
+    }
+  }
+
+  private requireStory() {
+    if (!this.story) throw new Error('Open Make video from a verified post, or choose a sample preset.');
+    return this.story();
+  }
+
+  private invalidatePreview() { this.preview = null; }
+
+  private endCapture(status = '') {
+    this.session++;
+    this.source = null;
+    this.captureFolder = null;
+    this.captureProvenance = undefined;
+    this.voice?.stop();
+    if (this.stableTimer) clearInterval(this.stableTimer);
+    this.stableTimer = null;
+    this.previousFrame = this.savedFrame = null;
+    if (this.studio?.keeping) this.studio.stopWindow();
+    if (status) this.message(status);
+  }
+
+  private async capture(kind: 'still' | 'clip' | 'pin', label?: string) {
+    const source = this.source, library = this.library, session = this.session;
+    if (!source || !library) throw new Error('Confirm a capture window first.');
+    if (this.captureBusy) return null;
+    const current = () => this.session === session && this.current()?.id === this.captureFolder;
+    const capture = this.captureProvenance;
+    this.captureBusy = true;
+    try {
+      if (kind === 'clip') this.message('Recording an eight-second screen clip…');
+      const footage = await (kind === 'still' ? this.studio.still() : kind === 'clip' ? this.studio.record(8) : this.studio.save());
+      if (!footage || !current()) throw new Error('The approved stream ended or has not delivered its first frame.');
+      const mime = kind === 'still' ? 'image/jpeg' : 'video/mp4';
+      const probe = await this.studio.probe(footage.bytes, mime);
+      if (!probe) throw new Error('The capture could not be decoded.');
+      const item = await library.save(footage.bytes, probe, { kind: kind === 'still' ? 'still' : 'clip', mime,
+        origin: 'capture', capture, label: label ?? (kind === 'still' ? 'Screen still' : 'Screen clip') }, current);
+      this.message('Saved for review.');
+      return item;
+    } finally { this.captureBusy = false; }
+  }
+
+  private async sampleStableFrame() {
+    if (!this.source || this.sampling) return;
+    this.sampling = true;
+    const minute = Date.now();
+    while (this.automatic[0] !== undefined && minute - this.automatic[0] >= 3_600_000) this.automatic.shift();
+    const session = this.session;
+    try {
+      const source = this.source;
+      const windows = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } });
+      if (session !== this.session) return;
+      if (!windows.some((item) => item.id === source.id && item.name === source.name)) {
+        this.endCapture('The approved window changed. Confirm its source before resuming.');
+        return;
+      }
+      if (this.captureBusy || this.busy) return;
+      const still = await this.studio.still(true);
+      if (!still || session !== this.session) return;
+      const rgb = nativeImage.createFromDataURL(still.poster).resize({ width: 32, height: 20 }).toBitmap();
+      const distance = (previous: Buffer | null) => {
+        if (!previous || previous.length !== rgb.length) return 255;
+        let sum = 0;
+        for (let i = 0; i < rgb.length; i += 4) sum += Math.abs(rgb[i]! - previous[i]!) + Math.abs(rgb[i + 1]! - previous[i + 1]!) + Math.abs(rgb[i + 2]! - previous[i + 2]!);
+        return sum / (rgb.length * 0.75);
+      };
+      const stable = distance(this.previousFrame) < 1;
+      this.previousFrame = rgb;
+      if (!stable || distance(this.savedFrame) < 8 || this.automatic.length >= 12 ||
+        minute - (this.automatic.at(-1) ?? 0) < 20_000) return;
+      this.savedFrame = rgb;
+      this.automatic.push(minute);
+      await this.capture('still', 'Stable preview');
+    } catch { /* The approved capture may have ended while taking the still. */ }
+    finally { this.sampling = false; }
+  }
+
+  markCommit(head: () => Promise<string | null>) {
+    const project = this.current();
+    const id = project?.id, session = this.session;
+    if (!this.source || !project || this.captureBusy || !this.savedFrame) return;
+    if (Date.now() - (this.automatic.at(-1) ?? 0) < 20_000 || this.automatic.length >= 12) return;
+    this.automatic.push(Date.now());
+    void Promise.all([this.capture('pin', 'Local commit checkpoint'), head()]).then(([asset, commit]) => {
+      if (asset && commit && id === this.current()?.id && session === this.session && this.library) {
+        this.library.saveManifest({ ...asset, commit });
+        this.linkCheckpoints();
+      }
+    }).catch(() => {});
+  }
+
+  linkCheckpoints() {
+    const project = this.current(), library = this.library;
+    if (!project || !library || project.id !== library.project) return;
+    const marked = library.list().filter((asset) => asset.commit && !project.store.videoLinks(project.id, asset.id).length);
+    if (!marked.length) return;
+    const events = project.store.postEvents(project.id, { limit: 40 });
+    for (const asset of marked) {
+      const event = events.find((value) => value.commit?.includes(asset.commit!));
+      if (event) project.store.linkVideoAsset(project.id, asset.id, event.id, 'illustration');
+    }
+    this.push();
+  }
+
+  private async importMedia(project: VideoProject, library: VideoLibrary) {
+    const chosen = await dialog.showOpenDialog(this.win!, { properties: ['openFile'], filters: [
+      { name: 'Images and clips', extensions: Object.keys(mediaTypes).map((ext) => ext.slice(1)) },
+    ] });
+    const path = chosen.filePaths[0];
+    if (!path || chosen.canceled || this.current()?.id !== project.id) return;
+    const mime = mediaTypes[extname(path).toLowerCase()];
+    if (!mime || (await stat(path)).size > MAX_ASSET_BYTES) throw new Error('Choose a supported image or clip under 64 MB.');
+    const bytes = new Uint8Array(await readFile(path));
+    await this.run(async (signal) => {
+      const probe = await this.studio.probe(bytes, mime);
+      if (!probe) throw new Error('This media could not be decoded.');
+      await library.save(bytes, probe, { kind: mime.startsWith('image/') ? 'still' : 'clip', mime,
+        label: basename(path), origin: 'import' }, () => !signal.aborted && this.current()?.id === project.id);
+      this.status = 'Imported for review.';
+    });
+  }
+
+  private async seed(project: VideoProject, library: VideoLibrary, signal: AbortSignal) {
+    if (!project.sample || project.preparedFixture || library.list().length >= tidepoolPanels.length) return;
+    const events = project.store.postEvents(project.id, { limit: 15 });
+    const mime = 'image/svg+xml';
+    for (const panel of tidepoolPanels) {
+      signal.throwIfAborted();
+      const bytes = samplePanel(panel);
+      const probe = await this.studio.probe(bytes, mime);
+      if (!probe) throw new Error('The Tidepool fixture could not be drawn.');
+      const item = await library.save(bytes, probe, { kind: 'still', mime, label: panel.title, origin: 'sample' },
+        () => !signal.aborted && this.current()?.id === project.id);
+      const event = events.find((value) => value.title.startsWith(panel.phase === 'failure' ? 'Polling' : 'Cached'));
+      if (event) project.store.linkVideoAsset(project.id, item.id, event.id, 'illustration');
+    }
+  }
+
+  private async analyze(project: VideoProject, library: VideoLibrary, id: string) {
+    if (!this.visualEnabled || !project.client) throw new Error('Enable Sarvam visual analysis before sending a frame.');
+    const client = project.client;
+    const asset = library.find(id);
+    if (asset.review !== 'approved') throw new Error('Review and approve this media before sending its keyframe.');
+    if (asset.visual) { this.status = 'Saved Clef scores and GLM description are available.'; return; }
+    await this.run(async (signal) => {
+      await library.read(asset);
+      const poster = await readFile(library.files(id).poster);
+      const image = 'data:image/jpeg;base64,' + poster.toString('base64');
+      const event = project.store.videoLinks(project.id, id)[0]?.eventId;
+      const title = event && project.store.postEvents(project.id, { eventIds: [event], limit: 1 })[0]?.title;
+      const result = await Promise.allSettled([client.scoreKeyframe(image, redactSecrets(title || 'An approved software development scene.'), signal),
+        client.describeKeyframe(image, signal)]);
+      signal.throwIfAborted();
+      if (this.current()?.id !== project.id || library.find(id).review !== 'approved' || !this.visualEnabled) return;
+      const [score, description] = result;
+      if (score.status !== 'fulfilled' || description.status !== 'fulfilled') {
+        const failed = [score.status === 'rejected' && 'Clef', description.status === 'rejected' && 'GLM'].filter(Boolean).join(' and ');
+        throw new Error(failed + ' did not return a usable visual result. The local storyboard remains available.');
+      }
+      library.saveManifest({ ...library.find(id), visual: { ...score.value, summary: redactSecrets(description.value) } });
+      this.status = 'Saved Clef scores and a GLM description.';
+    });
+  }
+
+  private async makePlan(project: VideoProject, library: VideoLibrary) {
+    await this.run(async (signal) => {
+      const source = this.requireStory();
+      await this.seed(project, library, signal);
+      const assets = this.state().media;
+      const pending = this.plan;
+      const plan = await direct(source, assets, this.preset, project.sample, project.client?.directVideoChat.bind(project.client),
+        signal, project.requireLiveDirector);
+      signal.throwIfAborted();
+      if (this.requireStory().fingerprint !== source.fingerprint) throw new Error('The verified draft changed.');
+      const locks = pending?.beats.filter((beat) => beat.locked) ?? [];
+      for (const beat of locks) {
+        const index = plan.beats.findIndex((item) => item.sourceId === beat.sourceId);
+        if (index >= 0) plan.beats[index] = beat;
+        else if (plan.beats.length < 6) plan.beats.push(beat);
+      }
+      const reserved = new Set(locks.map((beat) => beat.assetId).filter(Boolean));
+      for (const beat of plan.beats) if (!beat.locked && beat.assetId && reserved.has(beat.assetId)) {
+        beat.assetId = null;
+        beat.from = beat.to = 0;
+      }
+      if (pending) plan.id = pending.id;
+      const narrated = await writeNarration(plan, source, assets, project.client?.directVideoChat.bind(project.client), signal);
+      signal.throwIfAborted();
+      if (this.requireStory().fingerprint !== source.fingerprint) throw new Error('The verified draft changed.');
+      checkPlan(narrated, source, assets);
+      this.save(project, narrated);
+      this.status = plan.director === 'sarvam-105b' ? (narrated.beats.some((beat) => beat.spoken)
+        ? 'Sarvam 105B directed the storyboard and wrote the verified narration.'
+        : 'Sarvam 105B directed the storyboard. Narration uses the verified evidence wording.')
+        : 'Local Director created this storyboard. Review each shot before previewing.';
+    });
+  }
+
+  private save(project: VideoProject, plan: VideoPlan) {
+    project.store.saveStoryboard(project.id, plan.draftId, plan.preset, plan);
+    this.plan = plan;
+    this.invalidatePreview();
+  }
+
+  private async edit(project: VideoProject, action: Extract<DeskAction, { beatId: string }>) {
+    if (!this.plan) return;
+    const plan = structuredClone(this.plan);
+    const i = plan.beats.findIndex((beat) => beat.id === action.beatId);
+    const beat = plan.beats[i];
+    if (!beat) return;
+    const source = this.requireStory();
+    const media = this.state().media;
+    if (action.type !== 'lock' && beat.locked) throw new Error('Unlock this shot before editing it.');
+    switch (action.type) {
+      case 'drop': if (plan.beats.length > 1) plan.beats.splice(i, 1); break;
+      case 'lock': beat.locked = !beat.locked; break;
+      case 'move': {
+        if (action.delta !== 1 && action.delta !== -1) return;
+        const next = i + action.delta;
+        if (next >= 0 && next < plan.beats.length && !plan.beats[next]!.locked) {
+          plan.beats[i] = plan.beats[next]!;
+          plan.beats[next] = beat;
+        }
+        break;
+      }
+      case 'shot': {
+        const selected = media.find((asset) => asset.id === action.assetId);
+        const fact = source.facts.find((item) => item.entity_id === beat.sourceId);
+        if (action.assetId !== null && (!selected || !fact || !eligibleShot(selected, fact))) throw new Error('Choose approved media linked to the right event, or an evidence card.');
+        beat.assetId = selected?.id ?? null;
+        delete beat.reveal;
+        beat.from = 0;
+        beat.to = selected?.kind === 'clip' ? Math.min(beat.seconds, selected.seconds) : 0;
+        break;
+      }
+      case 'trim': {
+        beat.from = action.from;
+        beat.to = action.to;
+        beat.seconds = action.seconds;
+        const cue = action.reveal;
+        if (cue && (media.find((asset) => asset.id === beat.assetId)?.kind !== 'clip' ||
+          !Number.isFinite(cue.at) || cue.at < beat.from || cue.at >= beat.to - 1 / 30 ||
+          typeof cue.phrase !== 'string' || !cue.phrase.trim() || cue.phrase.length > 80 ||
+          !spokenLine(beat).toLocaleLowerCase().includes(cue.phrase.trim().toLocaleLowerCase()))) {
+          throw new Error('Mark a reveal inside the clip trim and enter a phrase from the spoken line.');
+        }
+        beat.reveal = cue ? { at: cue.at, phrase: cue.phrase.trim() } : undefined;
+        break;
+      }
+      default: return;
+    }
+    if (!Number.isFinite(beat.seconds) || beat.seconds < 2 || beat.seconds > 15 ||
+      (action.type === 'trim' && beat.assetId && media.find((asset) => asset.id === beat.assetId)?.kind === 'clip' &&
+        (!Number.isFinite(beat.from) || !Number.isFinite(beat.to) || beat.from < 0 || beat.to <= beat.from ||
+          beat.to > media.find((asset) => asset.id === beat.assetId)!.seconds))) {
+      throw new Error('Choose a valid duration and trim within the approved shot.');
+    }
+    if ((action.type === 'drop' || action.type === 'move') && (plan.beats.length !== this.plan.beats.length ||
+      plan.beats.some((item, index) => item.id !== this.plan?.beats[index]?.id))) {
+      for (const item of plan.beats) {
+        if (item.spoken) this.recorded.delete(item.id);
+        delete item.spoken;
+        delete item.prosody;
+        if (item.reveal && !item.line.toLowerCase().includes(item.reveal.phrase.toLowerCase())) delete item.reveal;
+      }
+      this.status = 'Narration uses the verified evidence wording after the sequence edit. Regenerate to rewrite the transitions.';
+    }
+    this.save(project, plan);
+  }
+
+  private async recording(beatId: string) {
+    if (!this.plan?.beats.some((beat) => beat.id === beatId)) return;
+    const project = this.viewProject;
+    const choice = await dialog.showOpenDialog(this.win!, { properties: ['openFile'],
+      filters: [{ name: 'Narration take', extensions: ['wav', 'mp3', 'm4a', 'ogg', 'webm'] }] });
+    const path = choice.filePaths[0];
+    if (!path || choice.canceled || project !== this.viewProject) return;
+    if ((await stat(path)).size > 6_000_000) throw new Error('Use a narration take below 6 MB.');
+    this.recorded.set(beatId, new Uint8Array(await readFile(path)));
+    this.invalidatePreview();
+    this.status = 'Narration take attached to this beat.';
+  }
+
+  private fingerprint(source: VideoSource, plan: VideoPlan, assets: MediaAsset[]) {
+    return hash(JSON.stringify([source.fingerprint, plan, this.narration, this.alignEnabled,
+      plan.beats.map((beat) => [assets.find((asset) => asset.id === beat.assetId), this.recorded.has(beat.id) ? hash(this.recorded.get(beat.id)!) : null])]));
+  }
+
+  private async render(project: VideoProject, library: VideoLibrary, exporting: boolean) {
+    const plan = this.plan;
+    if (!plan) throw new Error('Generate a storyboard first.');
+    const source = this.requireStory();
+    const assets = this.state().media;
+    checkPlan(plan, source, assets);
+    const fingerprint = this.fingerprint(source, plan, assets);
+    if (exporting && this.preview?.fingerprint !== fingerprint) throw new Error('Preview the current storyboard before exporting.');
+    const sampleOutput = project.sample && plan.sample && process.env.CHIRP_DEMO_EXPORT_DIR
+      ? join(process.env.CHIRP_DEMO_EXPORT_DIR, 'Chirp-Tidepool-Sample.mp4') : undefined;
+    const path = exporting ? sampleOutput ?? (await dialog.showSaveDialog(this.win!, { title: 'Export reviewed video',
+      defaultPath: project.sample ? 'Chirp-Tidepool-Sample.mp4' : 'Chirp-Build-Video.mp4',
+      filters: [{ name: 'MP4 video', extensions: ['mp4'] }] })).filePath : undefined;
+    if (exporting && !path) return;
+    const job = randomUUID();
+    project.store.startVideoRender(project.id, job, plan.id, fingerprint, exporting ? 'export' : 'preview');
+    await this.run(async (signal) => {
+      try {
+        await this.finishRender(project, library, source, plan, assets, fingerprint, exporting, path, signal);
+        project.store.finishVideoRender(project.id, job, 'done');
+      } catch (error) {
+        project.store.finishVideoRender(project.id, job, signal.aborted ? 'cancelled' : 'failed', 'The render did not complete.');
+        throw error;
+      }
+    });
+  }
+
+  private async finishRender(project: VideoProject, library: VideoLibrary, source: VideoSource, plan: VideoPlan,
+    assets: MediaAsset[], fingerprint: string, exporting: boolean, path: string | undefined, signal: AbortSignal) {
+      this.status = exporting ? 'Rendering the final MP4…' : 'Rendering preview…';
+      this.progress = 0;
+      this.push();
+      const shots: RenderShot[] = [];
+      const parts: AudioPart[][] = [];
+      const editorial = await writeNarration(plan, source, assets);
+      for (const [index, beat] of plan.beats.entries()) {
+        signal.throwIfAborted();
+        const selected = assets.find((asset) => asset.id === beat.assetId);
+        const prosody = beat.prosody ?? editorial.beats[index]!.prosody!;
+        parts.push(await this.narrate(project, plan, beat, prosody, signal));
+        const media = selected ? { kind: selected.kind, mime: selected.mime, bytes: await library.read(selected), note: shotNote(selected) } : undefined;
+        const reveal = beat.reveal ? { at: beat.reveal.at, phrases: [beat.reveal.phrase] }
+          : selected?.reveal ? { at: selected.reveal.at, phrases: selected.reveal.words } : undefined;
+        const measured = source.facts.find((fact) => fact.entity_id === beat.sourceId)?.metric;
+        const metric = measured ? { label: `${measured.value} ${measured.unit}`, phrase: String(measured.value) } : undefined;
+        shots.push({ beat, media, reveal, metric });
+      }
+      let audio: StoryAudio | undefined;
+      if (this.narration !== 'captions') {
+        const assembled = await this.studio.assemble(parts, signal);
+        if (!assembled?.storyAudio) throw new Error('Could not assemble the narration.');
+        const words: SpokenWord[] = [];
+        if (this.narration === 'stock' && this.alignEnabled) for (const section of alignmentClips(assembled.bytes, assembled.storyAudio.frames)) {
+          const result = await this.align(project, section.bytes, signal);
+          words.push(...(result ?? []).map((word) => ({ ...word, start: word.start + section.offset, end: word.end + section.offset })));
+        }
+        audio = { bytes: assembled.bytes, ...assembled.storyAudio, ...(words.length ? { words } : {}) };
+      }
+      const result = await this.studio.render({ title: plan.title, sample: plan.sample, height: exporting ? 1920 : 1280, shots, audio },
+        (progress) => { this.progress = progress; this.push(); }, signal);
+      signal.throwIfAborted();
+      if (!result || this.current()?.id !== project.id || this.plan !== plan ||
+        this.fingerprint(this.requireStory(), plan, this.state().media) !== fingerprint) throw new Error('The storyboard changed during rendering.');
+      for (const asset of assets.filter((item) => plan.beats.some((beat) => beat.assetId === item.id))) {
+        signal.throwIfAborted();
+        await library.read(asset);
+      }
+      if (path) {
+        const temporary = path + '.' + randomUUID() + '.pending';
+        try {
+          await writeFile(temporary, result.bytes, { flag: 'wx' });
+          signal.throwIfAborted();
+          if (this.fingerprint(this.requireStory(), plan, this.state().media) !== fingerprint) throw new Error('The reviewed storyboard changed.');
+          await rename(temporary, path);
+        } finally { await rm(temporary, { force: true }).catch(() => {}); }
+        this.status = 'Exported ' + basename(path) + '.';
+      } else {
+        this.preview = { id: randomUUID(), bytes: result.bytes, fingerprint, syncedReveals: result.syncedReveals ?? 0 };
+        this.status = result.syncedReveals ? 'Reveal synced to narration. Watch the preview, then export.'
+          : shots.some((shot) => shot.reveal) ? 'Watch the preview. A reveal without matching speech timing uses the normal clip cut.'
+          : 'Watch the preview, then export.';
+      }
+  }
+
+  private async narrate(project: VideoProject, plan: VideoPlan, beat: VideoPlan['beats'][number],
+    prosody: NonNullable<VideoPlan['beats'][number]['prosody']>, signal: AbortSignal): Promise<AudioPart[]> {
+    if (this.narration === 'captions') return [];
+    if (this.narration === 'recorded') {
+      const take = this.recorded.get(beat.id);
+      if (!take) throw new Error('Attach a narration take to each beat, or choose captions.');
+      return [{ bytes: take, pauseAfterMs: prosody.clauses.at(-1)!.pauseAfterMs }];
+    }
+    const parts: AudioPart[] = [];
+    const pitch = prosody.delivery === 'animated' ? 0.12 : prosody.delivery === 'warm' ? 0.05 : 0.08;
+    for (const clause of prosody.clauses) {
+      const key = hash(JSON.stringify([project.id, plan.language, clause.text, clause.pace, pitch, 'bulbul:v4-flash', !!project.client]));
+      let bytes = this.spoken.get(key);
+      if (!bytes) {
+        bytes = project.client ? await project.client.narration(clause.text, plan.language === 'hinglish' ? 'hi-IN' : 'en-IN', signal,
+          { pace: clause.pace, pitch }) : project.sample ? await sampleNarration(clause.text, signal, Math.round((clause.pace - 1) * 9)) : undefined;
+        if (!bytes) throw new Error('Stock narration is unavailable. Choose captions or use a recorded take.');
+        if (this.spoken.size >= 32) this.spoken.delete(this.spoken.keys().next().value!);
+        this.spoken.set(key, bytes);
+      }
+      parts.push({ bytes, pauseAfterMs: clause.pauseAfterMs });
+    }
+    return parts;
+  }
+
+  private async align(project: VideoProject, audio: Uint8Array, signal: AbortSignal) {
+    if (!this.alignEnabled || !project.client) return;
+    const key = hash(audio);
+    if (this.aligned.has(key)) return this.aligned.get(key);
+    try {
+      const words = await project.client.alignNarration(audio, signal);
+      if (this.aligned.size >= 32) this.aligned.delete(this.aligned.keys().next().value!);
+      this.aligned.set(key, words);
+      return words;
+    } catch { signal.throwIfAborted(); this.aligned.set(key, undefined); }
+  }
+
+  private async run(job: (signal: AbortSignal) => Promise<void>) {
+    if (this.busy) throw new Error('Another video operation is running.');
+    const active = this.busy = new AbortController();
+    this.push();
+    try { await job(active.signal); }
+    finally {
+      if (this.busy === active) { this.busy = null; this.progress = null; }
+      this.push();
+    }
+  }
+
+  async serve(request: Request): Promise<Response> {
+    const url = new URL(request.url), id = url.pathname.slice(1);
+    if (!assetId.test(id)) return new Response(null, { status: 404 });
+    if (url.hostname === 'preview' && this.preview?.id === id) {
+      const bytes = this.preview.bytes;
+      const range = request.headers.get('range'), part = piece(range, bytes.length);
+      if (!part) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${bytes.length}` } });
+      return new Response(new Uint8Array(bytes.subarray(part.from, part.to + 1)), responseHeaders('video/mp4', bytes.length, range, part));
+    }
+    try {
+      const library = this.library;
+      if (!library || (url.hostname !== 'media' && url.hostname !== 'poster') || this.current()?.id !== library.project) throw new Error();
+      const asset = library.find(id);
+      const paths = library.files(asset.id);
+      const path = url.hostname === 'poster' ? paths.poster : paths.bytes;
+      const size = (await stat(path)).size;
+      if (this.current()?.id !== library.project) throw new Error();
+      const range = request.headers.get('range'), part = piece(range, size);
+      if (!part) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
+      return new Response(Readable.toWeb(createReadStream(path, { start: part.from, end: part.to })) as ReadableStream,
+        responseHeaders(url.hostname === 'poster' ? 'image/jpeg' : asset.mime, size, range, part));
+    } catch { return new Response(null, { status: 404 }); }
+  }
+}
+
+function responseHeaders(mime: string, size: number, range: string | null, part: { from: number; to: number }): ResponseInit {
+  return { status: range ? 206 : 200, headers: { 'content-type': mime, 'content-length': String(part.to - part.from + 1),
+    'accept-ranges': 'bytes', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+    ...(range ? { 'content-range': `bytes ${part.from}-${part.to}/${size}` } : {}) } };
+}

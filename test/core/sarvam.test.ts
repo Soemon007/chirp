@@ -36,6 +36,17 @@ describe('SarvamClient', () => {
     });
   });
 
+  it('requests a JSON-only Sarvam 105B Director reply through Token Factory V2', async () => {
+    const { client, calls } = fakeClient([chatReply('{"E1":"none"}')]);
+    const schema = { name: 'shot_choices', schema: { type: 'object' } };
+    expect(await client.directVideoChat({ ...ask, schema })).toBe('{"E1":"none"}');
+    expect(calls[0]).toMatchObject({
+      url: 'https://api.sarvam.ai/v2/chat/completions',
+      body: { model: 'sarvam-105b', reasoning_effort: 'none', temperature: 0,
+        response_format: { type: 'json_schema', json_schema: { ...schema, strict: true } } },
+    });
+  });
+
   it('sends TTS and returns mp3', async () => {
     const { client, calls } = fakeClient([{ json: { audios: ['QUJD'] } }]);
     expect(await client.tts('hello')).toEqual({ mimeType: 'audio/mpeg', base64: 'QUJD' });
@@ -43,6 +54,21 @@ describe('SarvamClient', () => {
     expect(calls[0]!.body).toEqual({
       text: 'hello', language_code: 'en-IN', model: 'bulbul:v4-flash', speaker: 'ishita_enhi_companion', output_audio_codec: 'mp3',
     });
+  });
+
+  it('uses separate Clef and GLM contracts for an approved keyframe', async () => {
+    const image = 'data:image/jpeg;base64,AAAB';
+    const { client, calls } = fakeClient([
+      { json: { answers: { relevance: { noul: 0.92 }, legibility: { noul: 0.85 } } } },
+      chatReply('{"summary":"The Tidepool fixture displays a pass label."}'),
+    ]);
+    expect(await client.scoreKeyframe(image, 'Fixture')).toEqual({ relevance: 0.92, legibility: 0.85 });
+    expect(await client.describeKeyframe(image)).toBe('The Tidepool fixture displays a pass label.');
+    expect(calls[0]).toMatchObject({ url: 'https://api.sarvam.ai/v2/systemone', body: { model: 'clef', images: [image] } });
+    expect(calls[1]).toMatchObject({ url: 'https://api.sarvam.ai/v2/chat/completions', body: { model: 'glm5.3-flash' } });
+    expect(calls[1]!.body.messages[1].content[1]).toEqual({ type: 'image_url', image_url: { url: image } });
+    const malformed = fakeClient([{ json: { answers: { relevance: { noul: 1.1 }, legibility: { noul: 0.4 } } } }]);
+    await expect(malformed.client.scoreKeyframe(image, 'Fixture')).rejects.toMatchObject({ code: 'bad_output' });
   });
 
   it('retries 429, 502 and 503 at most twice', async () => {

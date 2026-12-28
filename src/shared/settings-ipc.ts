@@ -21,7 +21,7 @@ export type SettingsAction =
   | { type: 'login'; on: boolean }
   | { type: 'memory'; folder: string; enabled: boolean }
   | { type: 'memory-retry'; folder: string }
-  | { type: 'folder' | 'tour' | 'clips' | 'reset' | 'reset-spot' | 'get-key' };
+  | { type: 'folder' | 'tour' | 'clips' | 'video-studio' | 'reset' | 'reset-spot' | 'get-key' };
 
 export interface SettingsApi {
   onView(cb: (v: SettingsView) => void): void;

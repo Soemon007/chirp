@@ -66,6 +66,20 @@ describe('grounded post generation', () => {
     await expect(verify(draft + ' ' + 'a'.repeat(300))).rejects.toThrow('280');
   });
 
+  it('binds a video to the latest verified revision of its selected draft variant', async () => {
+    const result = await service.start(request);
+    if (result.kind !== 'ready') throw new Error('Expected a draft');
+    const revision = result.draft.revisionId!;
+    expect(service.videoSource(result.id, revision).facts.map((fact) => fact.entity_id)).toEqual([conversation]);
+    await service.generate(result.id, 'linkedin', 'hinglish');
+    expect(service.videoSource(result.id, revision).draftId).toBe(revision);
+    const next = await service.validate(result.id, 'x', 'english', draft);
+    expect(() => service.videoSource(result.id, revision)).toThrow('Verify and save');
+    expect(service.videoSource(result.id, next.revisionId!).fingerprint).toBeTruthy();
+    store.forget(project, conversation);
+    expect(() => service.videoSource(result.id, next.revisionId!)).toThrow('evidence has changed');
+  });
+
   it('returns the Quick draft condition without sending disabled or insufficient project memory', async () => {
     store.disable(project);
     expect(await service.start(request)).toMatchObject({ kind: 'insufficient' });

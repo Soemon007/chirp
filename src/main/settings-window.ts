@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
 
-const PLAIN = ['folder', 'tour', 'clips', 'reset', 'reset-spot', 'get-key'] as const;
+const PLAIN = ['folder', 'tour', 'clips', 'video-studio', 'reset', 'reset-spot', 'get-key'] as const;
 
 export function parseSettingsAction(raw: unknown): SettingsAction | null {
   if (typeof raw !== 'object' || raw === null) return null;

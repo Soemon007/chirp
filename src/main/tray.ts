@@ -21,6 +21,8 @@ export interface TrayActions {
   toggleReplay(): void;
   saveClip(): void;
   makeShort(): void;
+  videoDesk(): void;
+  stopVideoCapture(): void;
   openClips(): void;
   startOver(): void;
 }
@@ -42,6 +44,7 @@ const filming = (prefs: Prefs, actions: TrayActions) => [
   { label: 'Instant replay', type: 'checkbox' as const, checked: prefs.replay, click: actions.toggleReplay },
   { label: `Save the last ${prefs.clipSeconds} seconds`, accelerator: prefs.clipKeys, registerAccelerator: false, enabled: prefs.replay, click: actions.saveClip },
   { label: 'Make a short from my clips', click: actions.makeShort },
+  { label: 'Video studio…', click: actions.videoDesk },
   { label: 'Open the clips folder', click: actions.openClips },
   { type: 'separator' as const },
 ];
@@ -49,10 +52,14 @@ const filming = (prefs: Prefs, actions: TrayActions) => [
 export class ChirpTray {
   private readonly tray: Tray;
   private menu = Menu.buildFromTemplate([]);
+  private current: TrayView | null = null;
+  private captured = { on: false, microphone: false };
+  private readonly icon: Electron.NativeImage;
 
   constructor(private readonly actions: TrayActions) {
     // Electron picks tray@1.25x, @1.5x, @2x or @3x to match the display scale.
-    this.tray = new Tray(nativeImage.createFromPath(join(__dirname, 'renderer', 'assets', 'tray.png')));
+    this.icon = nativeImage.createFromPath(join(__dirname, 'renderer', 'assets', 'tray.png'));
+    this.tray = new Tray(this.icon);
     if (process.platform === 'darwin') {
       this.tray.on('click', () => this.tray.popUpContextMenu(this.menu));
     } else {
@@ -78,9 +85,11 @@ export class ChirpTray {
   }
 
   update({ folder, paused, problem, prefs }: TrayView) {
+    this.current = { folder, paused, problem, prefs };
     const name = folder ? basename(folder) || folder : null;
     const status = !name ? 'No folder yet' : paused ? `Paused: ${name}` : `Watching: ${name}`;
-    this.tray.setToolTip(`Chirp\n${status}`);
+    const capture = this.captured.microphone ? 'Screen capture · microphone listening' : this.captured.on ? 'Approved window capture' : '';
+    this.tray.setToolTip(['Chirp', status, capture].filter(Boolean).join('\n'));
     const { actions } = this;
     this.menu = Menu.buildFromTemplate([
       { label: status.replaceAll('&', '&&'), enabled: false },
@@ -91,9 +100,26 @@ export class ChirpTray {
       { label: paused ? 'Resume' : 'Pause', enabled: !!folder, click: actions.togglePause },
       { type: 'separator' },
       ...filming(prefs, actions),
+      ...(this.captured.on ? [{ label: 'Stop approved-window capture', click: actions.stopVideoCapture }] : []),
       { label: 'Change folder…', click: actions.pickFolder },
       ...helping(actions),
     ]);
     if (process.platform !== 'darwin') this.tray.setContextMenu(this.menu);
+  }
+
+  capture(on: boolean, microphone: boolean) {
+    if (this.captured.on === on && this.captured.microphone === microphone) return;
+    this.captured = { on, microphone };
+    if (on && !this.icon.isEmpty()) {
+      const { width, height } = this.icon.getSize();
+      const data = this.icon.toBitmap();
+      const size = Math.max(3, Math.round(width / 3));
+      for (let y = 0; y < size; y++) for (let x = width - size; x < width; x++) {
+        const offset = (y * width + x) * 4;
+        data.set(microphone ? [102, 100, 255, 255] : [71, 181, 255, 255], offset);
+      }
+      this.tray.setImage(nativeImage.createFromBitmap(data, { width, height }));
+    } else this.tray.setImage(this.icon);
+    if (this.current) this.update(this.current);
   }
 }

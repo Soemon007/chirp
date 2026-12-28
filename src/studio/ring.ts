@@ -26,10 +26,18 @@ export class Ring {
 
   /** Everything up to now as a clip of at most the kept length. What is only there for decoding flashes by at the start. */
   cut(now: number): Cut[] {
-    const from = this.start(now);
+    return this.interval(this.start(now), now, now - this.keepMs);
+  }
+
+  recorded(from: number, until: number): Cut[] {
+    return this.interval(this.chunks.findIndex((chunk) => chunk.key && chunk.at >= from), until, from);
+  }
+
+  private interval(from: number, now: number, earliest: number): Cut[] {
     if (from < 0) return [];
-    const chunks = this.chunks.slice(from);
-    const zero = Math.max(chunks[0]!.at, now - this.keepMs);
+    const chunks = this.chunks.slice(from).filter((chunk) => chunk.at <= now);
+    if (!chunks.length) return [];
+    const zero = Math.max(chunks[0]!.at, earliest);
     let last = -0.001;
     const cuts = chunks.map((c) => ({ key: c.key, data: c.data, duration: 0, at: (last = Math.max(last + 0.001, (c.at - zero) / 1000)) }));
     cuts.forEach((c, i) => { c.duration = Math.max(0.001, (cuts[i + 1]?.at ?? Math.max(c.at + 0.05, (now - zero) / 1000)) - c.at); });

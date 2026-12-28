@@ -5,6 +5,7 @@ import { postUrls, xLength } from '../core/xlength';
 import type { MemoryStore } from '../memory/store';
 import { collectEvidence, retrieveStory } from './retrieve';
 import { beats, categories, type EvidenceBreakdown, type GroundedDraft, type PlanClaim, type PostEvidence, type PostPlan, type PostRequest } from './types';
+import type { VideoSource } from '../video/types';
 
 const text = { type: 'string' };
 const bool = { type: 'boolean' };
@@ -166,6 +167,20 @@ export class PostService {
 
   check(id: string) { this.load(id); }
 
+  videoSource(id: string, revisionId: string): VideoSource {
+    const { plan, bundle } = this.load(id);
+    const saved = this.store.readVideoDraft(this.project, id, revisionId);
+    if (!saved || typeof saved.verified_sources !== 'string' ||
+      (saved.language !== 'english' && saved.language !== 'hinglish')) {
+      throw new PostProblem('Verify and save this draft before making a video.');
+    }
+    const ids = JSON.parse(saved.verified_sources) as string[];
+    const facts = bundle.sources.filter((source) => ids.includes(source.entity_id));
+    if (!facts.length || facts.length !== new Set(ids).size) throw new PostProblem('The video sources have changed.');
+    return { projectId: this.project, planId: id, draftId: revisionId, title: plan.story.central_theme, category: plan.post_type,
+      language: saved.language, draft: String(saved.text), facts, fingerprint: digest([revisionId, bundle.fingerprint, ids]) };
+  }
+
   resume(id: string) {
     const { plan, bundle } = this.load(id);
     const saved = this.store.latestPostDrafts(this.project, id)[0];
@@ -175,7 +190,7 @@ export class PostService {
     const used = bundle.sources.filter((source) => evidence.some((item) => item.source === source.entity_type + ' · ' + source.entity_id))
       .flatMap((source) => source.conversationIds);
     const request: PostRequest = { category: plan.post_type, platform: saved.platform, language: saved.language, tone: plan.presentation.tone };
-    const draft: GroundedDraft = { text: String(saved.text), evidence, coverage: bundle.coverage, used: [...new Set(used)] };
+    const draft: GroundedDraft = { text: String(saved.text), evidence, coverage: bundle.coverage, used: [...new Set(used)], revisionId: String(saved.revision_id) };
     return { request, draft };
   }
 
@@ -233,8 +248,8 @@ export class PostService {
     const evidence: EvidenceBreakdown[] = facts.map((source) => ({
       text: source.text, status: source.status, source: source.entity_type + ' · ' + source.entity_id, references: source.references,
     }));
-    this.store.savePostDraft(this.project, id, platform, language, draft, evidence);
-    return { text: draft, evidence, coverage: bundle.coverage, used: [...new Set(facts.flatMap((source) => source.conversationIds))] };
+    const revisionId = this.store.savePostDraft(this.project, id, platform, language, draft, evidence, facts.map((fact) => fact.entity_id));
+    return { text: draft, evidence, coverage: bundle.coverage, used: [...new Set(facts.flatMap((source) => source.conversationIds))], revisionId };
   }
 }
 
