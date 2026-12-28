@@ -31,6 +31,8 @@ if (prepared && exportSample && !chosenPreset) {
   }
   process.exit(0);
 }
+/** The demo borrows the computer's own voice, which Linux doesn't have. */
+const speaks = process.platform !== 'linux';
 const profile = await mkdtemp(join(tmpdir(), 'chirp-video-smoke-'));
 const fixtureTitle = 'Chirp test fixture garden';
 let fixture;
@@ -52,7 +54,7 @@ if (liveCapture) {
   fixture = spawn(createRequire(import.meta.url)('electron'), [fixtureDir, `--user-data-dir=${join(profile, 'fixture-profile')}`], { stdio: 'ignore' });
 }
 const mode = prepared ? [`--video-fixture=${prepared}`, ...(requireLiveDirector ? ['--live-director'] : [])] : liveCapture ? [] : ['--demo'];
-const app = spawn(electron, [...(installed ? [] : ['.']), ...mode, '--remote-debugging-port=0', `--user-data-dir=${profile}`],
+const app = spawn(electron, [...(installed ? [] : ['.']), ...(process.platform === 'linux' && process.getuid() === 0 ? ['--no-sandbox'] : []), ...mode, '--remote-debugging-port=0', `--user-data-dir=${profile}`],
   { env: { ...process.env, NODE_OPTIONS: '', CHIRP_DEMO_EXPORT_DIR: exportSample ? profile : '' }, stdio: ['ignore', 'ignore', 'pipe'] });
 let error = '';
 app.stderr.on('data', (bytes) => { error = (error + bytes.toString()).slice(-4000); });
@@ -204,7 +206,7 @@ try {
       const edited = await action({ type: 'shot', beatId: beat.id, assetId: other.id });
       assert.equal(edited.plan.beats[0].assetId, other.id);
     }
-    if (process.platform === 'win32' && (prepared || preset === 'build_update')) await action({ type: 'narration', mode: 'stock' });
+    if (speaks && (prepared || preset === 'build_update')) await action({ type: 'narration', mode: 'stock' });
     if (fast || adaptive) await action({ type: 'align', enabled: true });
     const result = await action({ type: 'preview' });
     assert.ok(result.preview, result.status);
@@ -231,7 +233,7 @@ try {
         const video = streams.find((stream) => stream.codec_type === 'video');
         const audio = streams.find((stream) => stream.codec_type === 'audio');
         assert.deepEqual([video.width, video.height, video.r_frame_rate], [1080, 1920, '30/1']);
-        if (process.platform === 'win32') assert.ok(audio, 'Narrated export must contain audio');
+        if (speaks) assert.ok(audio, 'Narrated export must contain audio');
         console.log('MP4 codecs: ' + streams.map((stream) => stream.codec_name).join(' and '));
       }
       const output = prepared ? join(profile, `${evidenceCard ? 'Branchlog' : 'Tidepool'}-${preset}.mp4`) : destination;

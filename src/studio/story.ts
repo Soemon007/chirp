@@ -9,7 +9,7 @@ import { clipTime, compactSpeech, creatorSpeed, pcmWav, revealFrame, storyFps, s
 import { toDataUrl } from './still';
 
 const FPS = storyFps;
-const font = '"Segoe UI", "Nirmala UI", sans-serif';
+const font = '-apple-system, "Segoe UI", "Nirmala UI", sans-serif';
 const makeInput = (bytes: Uint8Array) => new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([new Uint8Array(bytes)])) });
 
 async function bitmap(bytes: Uint8Array, mime: string) {

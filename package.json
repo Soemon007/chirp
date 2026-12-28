@@ -1,7 +1,7 @@
 {
   "name": "chirp",
   "productName": "Chirp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A penguin on the taskbar or Dock that asks what just happened while you build, and turns your answers into posts.",
   "private": true,
   "main": "dist/main.js",

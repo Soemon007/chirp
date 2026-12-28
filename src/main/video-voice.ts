@@ -1,4 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const command = `
@@ -35,11 +38,13 @@ export class VideoVoice {
   private child: ChildProcessWithoutNullStreams | null = null;
   private ready = false;
 
+  static readonly available = process.platform === 'win32';
+
   constructor(private readonly heard: (intent: 'still' | 'clip') => void, private readonly ended: () => void) {}
   get listening() { return this.ready && !!this.child; }
 
   start(): Promise<void> {
-    if (process.platform !== 'win32') return Promise.reject(new Error('Local voice capture is currently available on Windows.'));
+    if (!VideoVoice.available) return Promise.reject(new Error('“Hey Chirp” is available on Windows only. Use the capture buttons.'));
     this.stop();
     const child = this.child = windowsSpeech(command);
     child.stdin.end();
@@ -76,9 +81,30 @@ export class VideoVoice {
   }
 }
 
+/** macOS speaks into a file. Around 175 words a minute is its normal speed. */
+async function macNarration(text: string, signal: AbortSignal, rate: number): Promise<Uint8Array> {
+  const folder = await mkdtemp(join(tmpdir(), 'chirp-voice-'));
+  const file = join(folder, 'line.wav');
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn('/usr/bin/say', ['-o', file, '--file-format=WAVE', '--data-format=LEI16@24000', '-r', String(Math.round(175 * (1 + rate / 25))), '-f', '-'],
+        { stdio: ['pipe', 'ignore', 'ignore'], signal, timeout: 20_000 });
+      child.once('error', reject);
+      child.once('close', (code) => code === 0 ? resolve() : reject(new Error()));
+      child.stdin.on('error', () => {});
+      child.stdin.end(text);
+    });
+    return new Uint8Array(await readFile(file));
+  } catch {
+    signal.throwIfAborted();
+    throw new Error('The local sample voice is unavailable. Choose captions or import narration.');
+  } finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
+}
+
 /** Local sample narration. The fixture uses the computer's installed voice. */
 export function sampleNarration(text: string, signal: AbortSignal, rate = 0): Promise<Uint8Array> {
   signal.throwIfAborted();
+  if (process.platform === 'darwin') return macNarration(text, signal, rate);
   if (process.platform !== 'win32') return Promise.reject(new Error('Choose captions or import a narration recording.'));
   const child = windowsSpeech(`
     $ErrorActionPreference = 'Stop'
