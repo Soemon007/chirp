@@ -3,15 +3,28 @@ import { evidence } from '../core/moments';
 import type { ActivityContext, Brain, Clip, DiaryEntry, Drafts, Language, Moment, Platform, Recording, Speech } from '../shared/types';
 import { planOpen } from './compose';
 import { sentSummary } from './summary';
+import type { DiaryAccess } from './diary';
+import { PostProblem, type PostService } from '../posts/service';
+import type { GroundedDraft, PostRequest } from '../posts/types';
+import type { VideoSource } from '../video/types';
 
 export interface Nudge { ctx: ActivityContext; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3 }
 
-export interface Question { moment: Moment; line: string; speech: Speech | null; standIn?: StandInVoice; /** What the screen showed just before. */ clip?: Clip | null }
+export interface Question {
+  moment: Moment;
+  line: string;
+  speech: Speech | null;
+  standIn?: StandInVoice;
+  clip?: Clip | null;
+  memory?: { id: string; commit: string | null; skip: () => void };
+}
 
 /** A screenshot. The camera keeps the full-size image; this is the handle to it. */
 export type Picture = PictureView;
 
 export interface ControllerDeps {
+  posts?(): PostService | null;
+  openVideo?(source: () => VideoSource): Promise<void>;
   push(state: UiState): void;
   brain(): Brain;
   redact(ctx: ActivityContext): ActivityContext;
@@ -29,7 +42,7 @@ export interface ControllerDeps {
   posted(): void;
   /** Asks the watcher for a nudge right now. */
   forceNudge(): Promise<void>;
-  diary(): { all(): DiaryEntry[]; waiting(): DiaryEntry[]; add(e: Omit<DiaryEntry, 'id' | 'at' | 'postedAt' | 'clip'> & { clip?: Clip | null }): void; forget(id: string): void; posted(ids: string[]): void };
+  diary(): DiaryAccess;
   /** Recent work, for a post the user asks for. */
   recentWork(): Promise<ActivityContext>;
   /** The picture for such a post, if there is one. */
@@ -66,6 +79,8 @@ export class Controller {
   /** The diary entries the current drafts were written from. */
   private used: DiaryEntry[] = [];
   private drafts: Drafts | null = null;
+  private grounded: { service: PostService; id: string; request: PostRequest; draft: GroundedDraft } | null = null;
+  private postScope: PostService | null = null;
   /** The video that goes with the post. */
   private clip: Clip | null = null;
   private filming = false;
@@ -79,10 +94,14 @@ export class Controller {
 
   constructor(private readonly deps: ControllerDeps) {}
 
+  get canInterrupt() { return ['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view); }
+
   /** Returns false when the user is in the middle of something the nudge must not replace. */
   onNudge(n: Nudge, picture: Picture | null = null): boolean {
-    if (!['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view)) return false;
+    if (!this.canInterrupt) return false;
     this.nudge = n;
+    this.grounded = null;
+    this.postScope = null;
     this.drafts = null;
     this.clip = null;
     this.picture = picture;
@@ -93,7 +112,7 @@ export class Controller {
 
   /** Like a nudge, it never replaces something the user is in the middle of. A question the user asked for replaces a question. */
   onQuestion(q: Question): boolean {
-    if (!['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view)) return false;
+    if (!this.canInterrupt) return false;
     this.question = { ...q };
     this.questionId++;
     this.recording = null;
@@ -112,7 +131,8 @@ export class Controller {
   private showQuestion(phase: 'question' | 'hearing' | 'heard', more: { heard?: string; problem?: string; canRetry?: boolean } = {}): number {
     const { line, speech, standIn, moment, clip } = this.question!;
     return this.show({
-      view: 'ask', id: this.questionId, line, speech, evidence: evidence(moment), mock: this.deps.brain().isMock, logged: moment.kind === 'logged' && !clip, clip: clip ?? null,
+      view: 'ask', id: this.questionId, line, speech, evidence: evidence(moment), mock: this.deps.brain().isMock,
+      logged: moment.kind === 'logged' && !clip && !this.question!.memory, clip: clip ?? null,
       phase, waiting: this.deps.diary().waiting().length, ...(standIn ? { standIn } : {}), ...(this.deps.setup().pretend ? { pretend: true } : {}), ...more,
     });
   }
@@ -133,10 +153,11 @@ export class Controller {
   }
 
   private answer(text: string) {
-    const { moment, line, clip } = this.question!;
+    const { moment, line, clip, memory } = this.question!;
     const diary = this.deps.diary();
     try {
-      diary.add({ kind: moment.kind, evidence: evidence(moment), question: line, answer: text, commit: 'commit' in moment ? moment.commit : null, clip: clip ?? null });
+      diary.add({ kind: moment.kind, evidence: evidence(moment), question: line, answer: text,
+        commit: memory?.commit ?? ('commit' in moment ? moment.commit : null), clip: clip ?? null }, memory?.id);
     } catch {
       this.showQuestion('heard', { problem: "I couldn't save that to the diary. Check that the disk isn't full, then save again." });
       return;
@@ -179,7 +200,15 @@ export class Controller {
   }
 
   /** The user wants a post now, without a nudge first. `clip` goes with it. */
-  async writePost(clip: Clip | null = null) {
+  async writePost(clip: Clip | null = null, quick = false) {
+    this.grounded = null;
+    this.postScope = quick ? null : this.deps.posts?.() ?? null;
+    if (this.postScope) {
+      this.clip = clip;
+      this.picture = this.deps.postPicture();
+      this.choices = null;
+      return this.showPostScope();
+    }
     const turn = this.show({ view: 'drafting', platform: this.platform, mock: this.deps.brain().isMock });
     try {
       const ctx = await this.deps.recentWork();
@@ -191,7 +220,91 @@ export class Controller {
       this.choices = null;
       await this.write(this.platform);
     } catch (e) {
-      if (turn === this.turn) this.showError(e, () => void this.writePost(clip));
+      if (turn === this.turn) this.showError(e, () => void this.writePost(clip, quick));
+    }
+  }
+
+  private showPostScope(request?: PostRequest, message?: string, clarify = false) {
+    const options = this.postScope?.options();
+    if (!options) return;
+    this.show({ view: 'post-scope', options, platform: request?.platform ?? this.platform, mock: this.deps.brain().isMock,
+      language: request?.language ?? this.deps.language(), request, message, clarify });
+  }
+
+  private async startGrounded(request: PostRequest, skip = false) {
+    const service = this.postScope;
+    if (!service) return;
+    const turn = this.show({ view: 'drafting', platform: request.platform, mock: this.deps.brain().isMock });
+    try {
+      const result = await service.start(request, skip);
+      if (turn !== this.turn) return;
+      if (result.kind !== 'ready') return this.showPostScope(request, result.message, result.kind === 'clarify');
+      this.grounded = { service, id: result.id, request, draft: result.draft };
+      this.used = this.deps.diary().all().filter((entry) => result.used.includes(entry.id));
+      this.clip ??= this.used.findLast((entry) => entry.clip)?.clip ?? null;
+      this.showGrounded();
+    } catch (error) {
+      if (turn === this.turn) this.showPostScope(request, error instanceof PostProblem ? error.message : this.deps.friendly(error));
+    }
+  }
+
+  private showGrounded(validationError?: string) {
+    const at = this.grounded;
+    if (!at) return;
+    this.platform = at.request.platform;
+    const posts: Drafts['posts'] = { english: null, hinglish: null };
+    posts[at.request.language] = { x: '', linkedin: '', [this.platform]: at.draft.text };
+    const mock = this.deps.brain().isMock;
+    this.show({ view: 'draft', platform: this.platform, drafts: { posts, sourceCommits: [] }, mock, commits: [], quotes: [],
+      sentSummary: mock ? 'Sample project evidence from this computer.' : 'Selected project evidence and draft text', language: at.request.language, picture: this.picture,
+      choices: this.choices, clip: this.clip, grounded: at.draft, validationError });
+  }
+
+  private async groundedVariant(platform: Platform, language: Language) {
+    const at = this.grounded;
+    if (!at) return;
+    const turn = this.show({ view: 'drafting', platform, mock: this.deps.brain().isMock });
+    try {
+      const draft = await at.service.generate(at.id, platform, language);
+      if (turn !== this.turn) return;
+      this.grounded = { ...at, draft, request: { ...at.request, platform, language } };
+      this.used = this.deps.diary().all().filter((entry) => draft.used.includes(entry.id));
+      this.showGrounded();
+    } catch (error) {
+      if (turn === this.turn) this.showGrounded(error instanceof PostProblem ? error.message : this.deps.friendly(error));
+    }
+  }
+
+  private async saveGrounded(text: string) {
+    const at = this.grounded;
+    if (!at) return;
+    const turn = this.turn;
+    try {
+      const draft = await at.service.validate(at.id, at.request.platform, at.request.language, text);
+      if (turn !== this.turn) return;
+      this.grounded = { ...at, draft };
+      this.used = this.deps.diary().all().filter((entry) => draft.used.includes(entry.id));
+      this.showGrounded();
+    } catch (error) {
+      if (turn === this.turn) this.showGrounded(error instanceof PostProblem ? error.message : this.deps.friendly(error));
+    }
+  }
+
+  private async makeVideo(text: string) {
+    const at = this.grounded;
+    if (!at || this.state.view !== 'draft' || !this.deps.openVideo) return;
+    if (text.trim() !== at.draft.text.trim()) {
+      this.showGrounded('Verify and save the edited text before making a video.');
+      return;
+    }
+    try {
+      const revision = at.draft.revisionId;
+      if (!revision) throw new PostProblem('Save this verified draft before making a video.');
+      await this.deps.openVideo(() => at.service.videoSource(at.id, revision));
+    } catch (error) {
+      if (this.grounded === at && this.state.view === 'draft') {
+        this.showGrounded(error instanceof PostProblem ? error.message : this.deps.friendly(error));
+      }
     }
   }
 
@@ -266,7 +379,45 @@ export class Controller {
         }
         return;
       case 'choose':
-        if (this.nudge) void this.write(a.platform);
+        if (this.grounded) void this.groundedVariant(a.platform, this.grounded.request.language);
+        else if (this.nudge) {
+          this.platform = a.platform;
+          this.postScope = this.state.view === 'nudge' ? this.deps.posts?.() ?? null : null;
+          if (this.postScope) this.showPostScope();
+          else void this.write(a.platform);
+        }
+        return;
+      case 'post-quick':
+        if (this.state.view === 'post-scope') {
+          this.platform = a.platform ?? this.platform;
+          void this.writePost(this.clip, true);
+        }
+        return;
+      case 'post-save':
+        if (this.state.view === 'draft') void this.saveGrounded(a.text);
+        return;
+      case 'post-video':
+        void this.makeVideo(a.text);
+        return;
+      case 'post-resume':
+        if (this.state.view === 'post-scope' && this.postScope) {
+          try {
+            const service = this.postScope;
+            const saved = service.resume(a.id);
+            this.grounded = { service, id: a.id, ...saved };
+            this.used = this.deps.diary().all().filter((entry) => saved.draft.used.includes(entry.id));
+            this.clip ??= this.used.findLast((entry) => entry.clip)?.clip ?? null;
+            this.showGrounded();
+          } catch (error) {
+            this.showPostScope(undefined, error instanceof PostProblem ? error.message : this.deps.friendly(error));
+          }
+        }
+        return;
+      case 'post-generate':
+        if (this.state.view === 'post-scope') void this.startGrounded(a.request, a.skip);
+        return;
+      case 'post-variant':
+        if (this.state.view === 'draft' && this.grounded) void this.groundedVariant(a.platform, a.language);
         return;
       case 'open':
         if (this.state.view === 'draft') void this.open(a.platform, a.text);
@@ -334,6 +485,7 @@ export class Controller {
   }
 
   private showDraft(drafts: Drafts) {
+    if (this.grounded) return this.showGrounded();
     const ctx = this.deps.redact(this.nudge!.ctx);
     const mock = this.deps.brain().isMock;
     this.show({
@@ -347,9 +499,27 @@ export class Controller {
 
   private async open(platform: Platform, text: string) {
     const turn = this.turn;
+    const grounded = this.grounded;
+    const diary = this.deps.diary();
+    if (grounded) {
+      try {
+        if (platform !== grounded.request.platform) throw new PostProblem('Generate a draft for this platform first.');
+        if (text.trim() === grounded.draft.text) grounded.service.check(grounded.id);
+        else {
+          const checked = await grounded.service.validate(grounded.id, platform, grounded.request.language, text);
+          if (turn !== this.turn) return;
+          this.used = diary.all().filter((entry) => checked.used.includes(entry.id));
+        }
+        if (turn !== this.turn) return;
+      } catch (error) {
+        if (turn === this.turn) this.showGrounded(error instanceof PostProblem ? error.message : this.deps.friendly(error));
+        return;
+      }
+    }
     const { url, pasteNeeded } = planOpen(platform, text);
     this.platform = platform;
     this.openedText = text;
+    const usedIds = this.used.map((entry) => entry.id);
     // Text first: LinkedIn's prefill link is undocumented and may arrive empty.
     await this.deps.copy(text).catch(() => {});
     try {
@@ -361,9 +531,9 @@ export class Controller {
       this.show({ view: 'error', canRetry: true, message: `Your browser didn't open ${name}. Your post is on the clipboard, so you can paste it there yourself.` });
       return;
     }
-    this.deps.posted();
-    try { this.deps.diary().posted(this.used.map((e) => e.id)); } catch { /* At worst they are offered for the next post too. */ }
+    try { diary.posted(usedIds); } catch { /* At worst they are offered for the next post too. */ }
     if (turn !== this.turn) return;
+    this.deps.posted();
     // X's link is documented and carries the text, so the clipboard is free for the screenshot.
     // Everywhere else the text stays until the user asks for the picture.
     const swapped = !!this.picture && platform === 'x' && !pasteNeeded && (await this.copied(this.deps.copyPicture(this.picture)));
@@ -394,6 +564,7 @@ export class Controller {
   private show(state: UiState): number {
     clearTimeout(this.timer);
     if (state.view !== 'ask' && this.question) {
+      this.question.memory?.skip();
       this.shelve(this.question);
       this.question = null;
     }

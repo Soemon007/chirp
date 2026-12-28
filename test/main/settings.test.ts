@@ -11,7 +11,7 @@ const store = { lastNudgeAt: 5, lastSeenHash: 'abc', lastPostHash: 'def', asked:
 let dir: string;
 let file: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'chirp-')); file = join(dir, 'sub', 'settings.json'); });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
 const vault: KeyVault = {
   encrypt: (s) => 'enc:' + Buffer.from(s).toString('hex'),

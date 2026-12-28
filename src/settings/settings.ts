@@ -90,6 +90,27 @@ function folderRow() {
   return el;
 }
 
+function memoryRow() {
+  let folder: string | null = null;
+  const section = row('Project memory',
+    'Builds a local project history. When enabled, Chirp sends bounded, redacted commit excerpts and saved answers to Sarvam for analysis.',
+    null, (ids) => {
+      const status = h('p', { class: 'hint', 'aria-live': 'polite' });
+      const input = h('input', { id: ids.control, type: 'checkbox', role: 'switch', class: 'switch', 'aria-describedby': ids.hint,
+        onchange: () => { if (folder) send({ type: 'memory', folder, enabled: input.checked }); } });
+      const retry = h('button', { type: 'button', class: 'link', onclick: () => { if (folder) send({ type: 'memory-retry', folder }); } }, 'Retry now');
+      updates.push((v) => {
+        folder = v.folder;
+        input.checked = v.memory.enabled;
+        input.disabled = !v.memory.available || v.memory.busy || (!v.memory.enabled && v.key !== 'saved');
+        status.textContent = v.memory.issue ?? (v.memory.busy ? 'Preparing project memory…' : '');
+        retry.hidden = !(v.memory.enabled && v.memory.issue) || v.memory.busy || v.key !== 'saved';
+      });
+      return h('div', {}, input, status, retry);
+    });
+  return only((v) => !v.pretend && !!v.folder, section);
+}
+
 const keyRow = () => row('Sarvam key', '-', 'key', (ids) => {
   const input = h('input', { id: ids.control, type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'Paste a key', 'aria-describedby': ids.hint });
   const save = () => { if (input.value.trim()) { send({ type: 'key', key: input.value }); input.value = ''; } else input.focus(); };
@@ -139,6 +160,8 @@ const SECTIONS: [string, HTMLElement[]][] = [
     choice('clipSeconds', 'Clip length', '', minutes),
     toggle('candid', 'Save clips by itself', 'When Chirp asks about a moment. Off, only your shortcut saves one.'),
     row('Your clips', 'Ordinary video files, only on this computer.', null, (ids) => h('button', { type: 'button', id: ids.control, class: 'plain', onclick: () => send({ type: 'clips' }) }, 'Open folder')),
+    row('Project video', 'Choose a window, capture footage, or review project media.', null, (ids) =>
+      h('button', { type: 'button', id: ids.control, class: 'plain', onclick: () => send({ type: 'video-studio' }) }, 'Open Video studio')),
   ]],
   ['Shortcuts', [
     shortcut('tellKeys', 'Tell Chirp something', 'Click the button, then press the keys you want.'),
@@ -146,7 +169,7 @@ const SECTIONS: [string, HTMLElement[]][] = [
   ]],
   ['Posts', [suffixRow(), toggle('screenshots', 'Offer a screenshot', 'Takes one of your main screen when it suggests a post. You see it before anything is posted.')]],
   ['Project', [
-    only((v) => !v.pretend, folderRow()), only((v) => !v.pretend, keyRow()), loginRow(),
+    only((v) => !v.pretend, folderRow()), only((v) => !v.pretend, keyRow()), memoryRow(), loginRow(),
     action('Tour', 'One minute through everything Chirp does.', 'Take the tour', 'tour'),
     row('Start fresh', 'Puts every setting back. Your folder, key, diary and clips stay.', null, (ids) => {
       const button = h('button', { type: 'button', id: ids.control, class: 'plain', onclick: () => {

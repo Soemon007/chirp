@@ -3,6 +3,19 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Clip, DiaryEntry } from '../shared/types';
 
+export type DiaryInput = Pick<DiaryEntry, 'kind' | 'evidence' | 'question' | 'answer' | 'commit'> & { clip?: Clip | null };
+export interface DiaryAccess {
+  all(): DiaryEntry[];
+  waiting(): DiaryEntry[];
+  add(entry: DiaryInput, questionId?: string): void;
+  forget(id: string): void;
+  posted(ids: string[]): void;
+}
+
+export function diaryEntry(entry: DiaryInput): DiaryEntry {
+  return { ...entry, clip: entry.clip ?? null, id: randomUUID(), at: new Date().toISOString(), postedAt: null };
+}
+
 const text = (v: unknown): v is string => typeof v === 'string';
 
 function parseClip(raw: unknown): Clip | null {
@@ -21,7 +34,7 @@ function parse(raw: unknown): DiaryEntry[] {
 }
 
 /** What the user said while building one project. Kept with Chirp's own data, never inside the project, so it cannot end up in Git. */
-export class Diary {
+export class Diary implements DiaryAccess {
   private entries: DiaryEntry[] = [];
 
   /** Without a file it only lasts until the app quits. */
@@ -46,8 +59,8 @@ export class Diary {
   /** The answers no post has been made from yet. */
   waiting(): DiaryEntry[] { return this.all().filter((e) => e.answer.trim() && !e.postedAt); }
 
-  add(e: Pick<DiaryEntry, 'kind' | 'evidence' | 'question' | 'answer' | 'commit'> & { clip?: Clip | null }) {
-    this.entries.push({ ...e, clip: e.clip ?? null, id: randomUUID(), at: new Date().toISOString(), postedAt: null });
+  add(e: DiaryInput) {
+    this.entries.push(diaryEntry(e));
     this.save();
   }
 

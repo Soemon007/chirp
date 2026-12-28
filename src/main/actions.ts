@@ -1,10 +1,30 @@
 import type { UiAction } from '../shared/ipc';
 import type { Platform } from '../shared/types';
+import { categories, tones, type PostRequest } from '../posts/types';
 
 const MAX_TEXT = 10_000;
 /** 30 seconds of 16 kHz mono sound, with room to spare. */
 const MAX_AUDIO = 1_500_000;
 const isPlatform = (v: unknown): v is Platform => v === 'x' || v === 'linkedin';
+const language = (v: unknown) => v === 'english' || v === 'hinglish' ? v : undefined;
+
+function postRequest(raw: unknown): PostRequest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const a = raw as Record<string, unknown>;
+  const lang = language(a.language);
+  const tone = tones.find((value) => value === a.tone);
+  const category = Object.keys(categories).find((key) => key === a.category) as PostRequest['category'] | undefined;
+  if (!category || !tone || !lang || !isPlatform(a.platform)) return null;
+  const result: PostRequest = { category, platform: a.platform, language: lang, tone };
+  for (const key of ['aspectId', 'eventId', 'from', 'to', 'link', 'context'] as const) {
+    const v = a[key];
+    if (v === undefined || v === '') continue;
+    if (typeof v !== 'string' || v.length > (key === 'context' ? 4000 : key === 'link' ? 500 : 100)) return null;
+    if ((key === 'from' || key === 'to') && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v)))) return null;
+    result[key] = v;
+  }
+  return result;
+}
 
 /** Rebuilds the action from known fields, so nothing unexpected crosses from the renderer. */
 export function parseAction(raw: unknown): UiAction | null {
@@ -15,7 +35,22 @@ export function parseAction(raw: unknown): UiAction | null {
       return isPlatform(a.platform) ? { type: 'choose', platform: a.platform } : null;
     case 'open':
       return isPlatform(a.platform) && typeof a.text === 'string' && a.text.trim() && a.text.length <= MAX_TEXT
-        ? { type: 'open', platform: a.platform, text: a.text } : null;
+        ? { type: 'open', platform: a.platform, text: a.text, ...(language(a.language) && { language: language(a.language) }) } : null;
+    case 'post-generate': {
+      const request = postRequest(a.request);
+      return request ? { type: 'post-generate', request, skip: a.skip === true } : null;
+    }
+    case 'post-variant': {
+      const lang = language(a.language);
+      return lang && isPlatform(a.platform) ? { type: 'post-variant', platform: a.platform, language: lang, regenerate: a.regenerate === true } : null;
+    }
+    case 'post-quick':
+      return { type: 'post-quick', ...(isPlatform(a.platform) && { platform: a.platform }) };
+    case 'post-resume':
+      return typeof a.id === 'string' && /^[a-f0-9-]{36}$/.test(a.id) ? { type: 'post-resume', id: a.id } : null;
+    case 'post-save':
+    case 'post-video':
+      return typeof a.text === 'string' && a.text.trim() && a.text.length <= MAX_TEXT ? { type: a.type, text: a.text } : null;
     case 'answer':
       return typeof a.text === 'string' && a.text.trim() && a.text.length <= MAX_TEXT ? { type: 'answer', text: a.text.trim() } : null;
     case 'answer-audio':

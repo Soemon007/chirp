@@ -134,6 +134,8 @@ export class Settings {
   }
 
   /** What the watcher remembers about one folder. */
+  knownFolders() { return Object.keys(this.data.stores); }
+
   storeFor(folder: string): { get(): NudgeStore; set(s: NudgeStore): void } {
     return {
       get: () => ({ ...(this.data.stores[folder] ?? EMPTY_STORE) }),
