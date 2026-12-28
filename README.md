@@ -95,7 +95,7 @@ Open **Post evidence** on the draft to inspect its claims and sources. You can s
 ## Make a video from a verified post
 
 1. Open **Video studio** from the Chirp tray. Select the project window, check the crop preview, and start capture. Add a mask if the window includes private content. The studio and tray show when capture is active.
-2. Take a screenshot, record an eight-second screen clip, or save the recent replay. To use hands-free capture on Windows, enable **Voice Capture** for that session and say “Hey Chirp, take a screenshot” or “Hey Chirp, record a clip.” This uses the installed English Windows speech recognizer. The microphone listens during the enabled session. Clips contain silent screen footage.
+2. Take a screenshot, record an eight-second screen clip, or save the recent replay. To use hands-free capture on Windows, enable **Voice Capture** for that session and say “Hey Chirp, take a screenshot” or “Hey Chirp, record a clip.” This uses the installed English Windows speech recognizer, so it isn’t available on a Mac; there, use the capture buttons or the clip shortcut. The microphone listens during the enabled session. Clips contain silent screen footage.
 3. Review each candidate before approving it. You can import existing media and attach it to a project event. Mark footage taken after the event as a **Later demo**. When you enable Sarvam visual analysis and choose **Analyze keyframe**, Chirp sends that approved frame to Clef for shot scores and to GLM-5.3 Flash for a visual description. Review frames for private content before sending them.
 4. Open a verified post and choose **Make video**. Pick **Full Project** or **Build Update**, then select **Generate storyboard**. Sarvam 105B chooses beats and shots from the project evidence, writes a conversational script, and checks the spoken lines. The storyboard shows the narration and its evidence. It uses a brief evidence card if suitable opening footage is missing. Trim, swap, reorder, remove, or lock beats.
 5. Choose **Bulbul creator voice**, captions only, or attach recorded takes. Watch the local portrait preview, then choose **Export MP4**. Chirp checks the draft and media again before saving. Attach the exported file yourself when you are ready to share it.
@@ -108,7 +108,7 @@ To time a reveal, enter **Reveal at source second** and its **Spoken reveal phra
 
 ### Try the Tidepool fixture
 
-Run `npm run demo` to try both presets offline. On Windows, the demo can use the computer’s own voice.
+Run `npm run demo` to try both presets offline. On Windows and on a Mac, the demo can use the computer’s own voice.
 
 For a repeatable live test, generate a fixture with a prepared SQLite database, verified drafts, three stills, and two short clips. Install FFmpeg on PATH to generate these inputs. The renderer plays and exports the prepared fixture without FFmpeg.
 
@@ -117,7 +117,7 @@ npm run fixture:video -- smoke/Chirp-Adaptive-Test
 npm run smoke:video -- --fixture=smoke/Chirp-Adaptive-Test --live-director --editorial --adaptive --export --preset=full_project
 ```
 
-Set `SARVAM_API_KEY` in the environment or in the repository’s `.env` file. The smoke test starts from a disposable fixture copy, generates the storyboard with live Sarvam 105B, checks the reveals, and prints the exported MP4 path. Set `CHIRP_EXE` to test a packaged Windows executable. [Director test case](docs/Chirp-Director-Test-Case.md)
+Set `SARVAM_API_KEY` in the environment or in the repository’s `.env` file. The smoke test starts from a disposable fixture copy, generates the storyboard with live Sarvam 105B, checks the reveals, and prints the exported MP4 path. Set `CHIRP_EXE` to test a packaged executable. [Director test case](docs/Chirp-Director-Test-Case.md)
 
 The verified Tidepool export ran **17.45 seconds**, up from the **13.33-second Creator Cut**, using the same project evidence. The Windows build exported **1080×1920 H.264 video with AAC narration**, timed the **FAIL**, **PASS**, and **42 ms** reveals to speech, and held the ending for about **392 ms**.
 
@@ -130,7 +130,7 @@ While instant replay is on, Chirp keeps a rolling buffer of your main screen in 
 - **Make a short**, in the diary or the tray menu, picks up to five clips and cuts them into an upright video of about half a minute. Your screen runs in fast-forward under your own words, and the last clip ends at normal speed. The captions are only ever cut, never rewritten.
 - Clips are ordinary MP4 files in `Movies/Chirp` or `Videos/Chirp`. Chirp stops adding its own after 60; the shortcut always works.
 
-On a Mac, allow Chirp under System Settings, Privacy & Security, Screen & System Audio Recording, then quit and reopen it.
+On a Mac, the replay and Video studio both need permission: allow Chirp under System Settings, Privacy & Security, Screen & System Audio Recording, then quit and reopen it. When you run it from the code, it is listed as Electron or as your terminal.
 
 ## See it on a Mac
 

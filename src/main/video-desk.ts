@@ -1,4 +1,4 @@
-import { BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -97,7 +97,7 @@ export class VideoDesk {
       try { previous = this.story?.().draftId ?? ''; } catch { /* Replace a stale draft with the new selection. */ }
       if (previous !== next.draftId) this.selectStory(story);
     }
-    if (this.win) { this.win.show(); this.win.focus(); this.push(); return; }
+    if (this.win) { this.front(this.win); this.push(); return; }
     const win = this.win = new BrowserWindow({ width: 1140, height: 850, minWidth: 720, minHeight: 600, show: false,
       title: 'Chirp Video', backgroundColor: '#101418',
       webPreferences: { preload: join(__dirname, 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -112,7 +112,13 @@ export class VideoDesk {
       this.recorded.clear();
     });
     await win.loadFile(join(__dirname, 'video', 'desk.html'));
-    if (this.win === win) { win.show(); this.push(); }
+    if (this.win === win) { this.front(win); this.push(); }
+  }
+
+  private front(win: BrowserWindow) {
+    if (process.platform === 'darwin') app.focus({ steal: true }); // Chirp has no Dock icon to bring it forward.
+    win.show();
+    win.focus();
   }
 
   private selectStory(story: () => VideoSource) {
@@ -176,7 +182,7 @@ export class VideoDesk {
     } catch { /* A stale draft is handled by the action that needs that revision. */ }
     return { empty: !project, sample: !!project?.sample, story, preset: this.preset, narration: this.narration,
       cloud: !!project?.client, visualEnabled: this.visualEnabled, alignEnabled: this.alignEnabled,
-      listening: this.voice.listening, source: this.source?.name ?? null,
+      handsFree: VideoVoice.available, listening: this.voice.listening, source: this.source?.name ?? null,
       windows: this.windows, events, media, plan: this.plan, preview: this.preview ? link(this.preview.id, 'preview') : null,
       progress: this.progress, busy: !!this.busy, status: this.status, recorded: [...this.recorded.keys()],
       syncedReveals: this.preview?.syncedReveals ?? 0 };
@@ -203,6 +209,10 @@ export class VideoDesk {
     switch (action.type) {
       case 'windows': {
         if (project.sample) throw new Error('Sample mode uses local Tidepool fixtures.');
+        if (!Studio.allowed()) {
+          await Studio.askPermission();
+          if (!Studio.allowed()) throw new Error('macOS is not letting Chirp see other windows yet. Allow it under System Settings, Privacy & Security, Screen & System Audio Recording, then quit and reopen Chirp.');
+        }
         const own = new Set(BrowserWindow.getAllWindows().map((window) => window.getMediaSourceId()));
         const items = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 480, height: 300 } });
         if (this.current()?.id !== project.id) return;

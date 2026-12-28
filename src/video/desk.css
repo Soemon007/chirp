@@ -1,6 +1,6 @@
 :root {
   color-scheme: dark;
-  font: 15px/1.5 "Segoe UI", sans-serif;
+  font: 15px/1.5 -apple-system, "Segoe UI", sans-serif;
   background: #101418;
   color: #faf8f2;
   --accent: #ffb547;

@@ -11,6 +11,8 @@ export interface DeskState {
   cloud: boolean;
   visualEnabled: boolean;
   alignEnabled: boolean;
+  /** “Hey Chirp” needs the Windows speech recognizer. */
+  handsFree: boolean;
   listening: boolean;
   source: string | null;
   windows: CaptureWindow[];

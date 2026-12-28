@@ -93,10 +93,10 @@ function capture(s: DeskState) {
   }
   if (s.source) {
     section.append(el('p', `Capturing: ${s.source}`, 'recording'),
-      el('p', s.listening ? 'Microphone listening for “Hey Chirp”' : 'Voice Capture off', s.listening ? 'recording' : 'muted'),
+      ...(s.handsFree ? [el('p', s.listening ? 'Microphone listening for “Hey Chirp”' : 'Voice Capture off', s.listening ? 'recording' : 'muted')] : []),
       row(button('Take screenshot', { type: 'still' }), button('Record 8s clip', { type: 'clip' }),
         button('Save recent moment', { type: 'pin' }), button('Pause capture', { type: 'stop' })),
-      checkbox('Hands-free Voice Capture', s.listening, (enabled) => void send({ type: 'voice', enabled })));
+      ...(s.handsFree ? [checkbox('Hands-free Voice Capture', s.listening, (enabled) => void send({ type: 'voice', enabled }))] : []));
     if (s.listening) section.append(el('small', '“Hey Chirp, take a screenshot” or “Hey Chirp, record a clip”'));
     return section;
   }
