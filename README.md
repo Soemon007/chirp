@@ -3,8 +3,8 @@
 **A desktop companion that helps you remember what you built and share how it happened.**
 
 [![Release](https://img.shields.io/github/v/release/Soemon007/chirp)](https://github.com/Soemon007/chirp/releases/latest)
-[![Windows](https://github.com/Soemon007/chirp/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/Soemon007/chirp/actions/workflows/windows.yml)
-[![Mac](https://github.com/Soemon007/chirp/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/Soemon007/chirp/actions/workflows/mac.yml)
+[![Windows](https://github.com/Soemon007/chirp/actions/workflows/windows.yml/badge.svg?branch=submission)](https://github.com/Soemon007/chirp/actions/workflows/windows.yml)
+[![Mac](https://github.com/Soemon007/chirp/actions/workflows/mac.yml/badge.svg?branch=submission)](https://github.com/Soemon007/chirp/actions/workflows/mac.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
 [![Watch the two-minute Chirp demo video](docs/screens/demo-poster.png)](docs/demo.mp4?raw=true)
