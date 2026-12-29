@@ -2,7 +2,7 @@ name: Mac
 
 on:
   push:
-    branches: [main]
+    branches: [main, submission]
   # Run by hand, it also adds the Mac app to the release named after the version in package.json.
   workflow_dispatch:
 
@@ -30,20 +30,24 @@ jobs:
           echo "CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp" >> "$GITHUB_ENV"
       - name: Capture a window with it, by hand and with “Hey Chirp”
         run: |
-          bash scripts/hey-test.sh "$PWD/hey.wav"
-          CHIRP_HEY_RECORDING="$PWD/hey.wav" node scripts/smoke-video.mjs --capture
+          bash scripts/smoke/hey-test.sh "$PWD/hey.wav"
+          CHIRP_HEY_RECORDING="$PWD/hey.wav" node scripts/smoke/smoke-video.mjs --capture
         timeout-minutes: 3
       - name: Make a video with it
-        run: node scripts/smoke-video.mjs --export
+        run: node scripts/smoke/smoke-video.mjs --export
         timeout-minutes: 3
       - name: Run it and commit something
-        run: node scripts/smoke.mjs
+        run: node scripts/smoke/smoke.mjs
         timeout-minutes: 4
       - uses: actions/upload-artifact@v4
         with:
           name: Chirp-Mac
           path: release/Chirp-Mac.dmg
       - if: github.event_name == 'workflow_dispatch'
-        run: gh release upload "v$(node -p "require('./package.json').version")" release/Chirp-Mac.dmg --clobber
+        # The Windows workflow normally makes the release. If this one finishes first, it makes it instead.
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          gh release view "v$VERSION" > /dev/null 2>&1 || gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Chirp $VERSION" --notes ""
+          gh release upload "v$VERSION" release/Chirp-Mac.dmg --clobber
         env:
           GH_TOKEN: ${{ github.token }}

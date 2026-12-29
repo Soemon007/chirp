@@ -3,15 +3,31 @@ on:
   push:
     branches: [try-mac-preview]
 permissions:
-  contents: write
-  actions: read
+  contents: read
 jobs:
-  upload:
-    runs-on: ubuntu-latest
-    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 16
     steps:
-      - run: gh run download 52459716318 -n Chirp-Mac && sha256sum Chirp-Mac.dmg && gh release upload v0.4.0 Chirp-Mac.dmg
-      - run: |
-          gh release edit v0.4.0 --notes "**Windows:** download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway.
-
-          **Mac with Apple silicon:** download Chirp-Mac.dmg, open it and drag Chirp into Applications. The first time, macOS refuses to open it; go to System Settings, Privacy & Security, scroll down and choose Open Anyway. For “Hey Chirp”, turn on Dictation under System Settings, Keyboard."
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci >/dev/null 2>&1; npm run package:mac 2>&1 | tail -8; cp -R release/Chirp-darwin-arm64/Chirp.app /Applications/; ls -la release/*.dmg
+      - name: voices
+        continue-on-error: true
+        timeout-minutes: 7
+        run: |
+          H=/Applications/Chirp.app/Contents/Resources/hey-chirp
+          bash scripts/smoke/hey-test.sh $PWD/hey.wav || true
+          say -v '?' | grep -E 'en_|hi_IN' | cut -c1-60
+          for v in Rishi Veena Lekha Aman Tara Samantha Daniel Karen Moira; do
+            say -v '?' | grep -q "^$v " || continue
+            for r in 170 215; do
+              say -v $v -r $r -o v.wav --file-format=WAVE --data-format=LEI16@24000 '[[slnc 1500]] Hey Chirp, take a screenshot. [[slnc 2500]] Hey Chirp, record a clip. [[slnc 1500]]'
+              echo "VOICE $v $r"; (sleep 13) | $H --file $PWD/v.wav | awk -F'\t' '{print "  " $0}' | tail -4
+            done
+          done
+      - name: app
+        continue-on-error: true
+        timeout-minutes: 4
+        run: CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp CHIRP_HEY_RECORDING=$PWD/hey.wav node scripts/smoke/smoke-video.mjs --capture; echo "APP exit $?"
