@@ -15,6 +15,8 @@ When it's time to post, Chirp writes from that diary, in your own words, with yo
 
 Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
+> **Judging or just curious?** Install Chirp and choose **Try the demo project** on the first screen or in the tray menu. It needs no key, Git or folder. Tidepool, its sample answers and its posts are made up, written by hand and marked as samples. The screens and the way Chirp reacts are real. The demo is in version 1.0 and later.
+
 **[Download](#download)** · **[Try it in five minutes](#try-it-in-five-minutes)** · **[How it uses Sarvam](#how-it-uses-sarvam)** · **[Full guide](docs/guide.md)** · **[Privacy](docs/privacy.md)**
 
 ## Download
@@ -23,7 +25,7 @@ Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 |---|---|
 | **[Chirp-Setup.exe](https://github.com/Soemon007/chirp/releases/latest/download/Chirp-Setup.exe)** | **[Chirp-Mac.dmg](https://github.com/Soemon007/chirp/releases/latest/download/Chirp-Mac.dmg)** |
 
-You also need [Git](https://git-scm.com). A [Sarvam key](https://dashboard.sarvam.ai) is optional: choose **Try without one** to look around with sample text.
+To use it on your own project, you also need [Git](https://git-scm.com). A [Sarvam key](https://dashboard.sarvam.ai) is optional: choose **Try without one** to look around with sample text.
 
 **Windows:** double-click the installer. It needs no administrator rights. Windows may say that it doesn't know the publisher, because the installer isn't signed: choose **More info**, then **Run anyway**.
 
@@ -72,7 +74,9 @@ Prism judges whether local commits or a burst of edits are worth a post. Project
 
 ## Try it in five minutes
 
-You can do the first part without a key. Use a throwaway Git repository for the practice commits.
+**The quickest way:** choose **Try the demo project** on the first screen or in the tray menu, or run `npm run judge` from the code. It shows [one made-up project on four days](docs/guide.md#the-demo-project): just started, stuck on a bug, results are in, and ready to ship. Type your own answer and it goes into the post. Nothing is sent to Sarvam.
+
+**On a project of your own:** you can do the first part without a key. Use a throwaway Git repository for the practice commits.
 
 1. Start Chirp from the installer and choose **Try without one** when it asks for a key, or run `npm start -- --mock`. Take or skip the tour, then drop your test repository on the penguin or click **Browse instead**.
 2. Open a second terminal in that folder and make an empty commit. It stays on your computer as long as you don't push.
