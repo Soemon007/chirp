@@ -1,0 +1,19 @@
+name: Try Windows look
+on:
+  push:
+    branches: [try-mac-look]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - timeout-minutes: 4
+        run: node scripts/look.mjs
