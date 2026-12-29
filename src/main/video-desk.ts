@@ -19,6 +19,7 @@ import { assetId, MAX_ASSET_BYTES, VideoLibrary } from '../video/library';
 import { samplePanel, shotNote, tidepoolPanels } from '../video/sample';
 import { validRegion, type AudioPart, type MediaAsset, type Preset, type RenderShot, type RenderVisual, type SpokenWord, type StoryAudio, type VideoPlan, type VideoSource } from '../video/types';
 import { piece } from './reel';
+import { titleBar } from './title-bar';
 import { Studio } from './studio';
 import { captureSound, sampleNarration, VideoVoice } from './video-voice';
 
@@ -105,8 +106,8 @@ export class VideoDesk {
     }
     if (this.win) { this.front(this.win); this.push(); return; }
     const win = this.win = new BrowserWindow({ width: 1140, height: 850, minWidth: 720, minHeight: 600, show: false,
-      title: 'Chirp Video', 
-      ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 19, y: 19 } } : {}), backgroundColor: '#1f1f20',
+      title: 'Chirp Video', icon: join(__dirname, 'renderer', 'assets', 'folder.png'),
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 19, y: 19 } } : titleBar('#232324', 51)), backgroundColor: '#1f1f20',
       webPreferences: { preload: join(__dirname, 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());

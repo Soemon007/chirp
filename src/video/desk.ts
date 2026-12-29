@@ -7,6 +7,7 @@ import { Tour } from './tour';
 import { icon, type IconName } from '../shared/icons';
 
 document.documentElement.toggleAttribute('data-mac', navigator.userAgent.includes('Macintosh'));
+document.documentElement.toggleAttribute('data-windows', navigator.userAgent.includes('Windows'));
 const api = window.videoDesk;
 const desk = document.querySelector<HTMLElement>('#desk')!;
 const heading = document.querySelector<HTMLElement>('#story')!;

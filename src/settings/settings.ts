@@ -5,6 +5,7 @@ import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
 
 const mac = navigator.userAgent.includes('Macintosh');
 document.documentElement.toggleAttribute('data-mac', mac);
+document.documentElement.toggleAttribute('data-windows', navigator.userAgent.includes('Windows'));
 const nav = document.querySelector('nav')!;
 const main = document.querySelector('main')!;
 const send = (a: SettingsAction) => window.settings.send(a);

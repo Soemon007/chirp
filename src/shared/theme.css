@@ -39,8 +39,11 @@
 body { color-scheme: dark; }
 /* A Mac frosts what a window lets through. */
 :root[data-mac] { --side: transparent; --frost: rgb(35 35 36 / 0.78); --frost-ground: rgb(31 31 32 / 0.78); --blur: saturate(1.8) blur(20px); }
-:root[data-mac] :is(button, input, select, textarea, a, summary, .tour-card) { -webkit-app-region: no-drag; }
+:root:is([data-mac], [data-windows]) :is(button, input, select, textarea, a, summary, .tour-card) { -webkit-app-region: no-drag; }
 @media (prefers-reduced-transparency: reduce) { :root[data-mac] { --side: #262627; --frost: #232324; --frost-ground: var(--ground); --blur: none; } }
+/* So does Windows 11, behind the settings only. A light tint keeps the words readable over a bright picture. */
+:root[data-windows] { --side: rgb(30 30 31 / 0.62); }
+@media (prefers-reduced-transparency: reduce) { :root[data-windows] { --side: #262627; } }
 /* "Stronger contrast" in the settings. */
 :root[data-contrast] {
   --ink: #fff; --muted: #e2e2e6; --sheet: #111112; --ground: #000; --side: #000; --well: #000; --line: #8c8c92; --edge: #fff;

@@ -48,8 +48,11 @@ select {
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
   background-size: 5px 5px; background-position: right 15px center, right 10px center; background-repeat: no-repeat;
 }
-input[type=number] { width: 68px; font-variant-numeric: tabular-nums; }
+input[type=number] { width: 84px; font-variant-numeric: tabular-nums; }
 input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; margin: 2px 0 0; flex: none; }
+input[type=range] { appearance: none; width: 140px; height: 24px; background: none; border-radius: var(--radius); }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--raised-hover); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 26px; height: 18px; margin-top: -7px; background: #cfe0ff; border: 0; border-radius: 9px; box-shadow: 0 1px 4px var(--shadow); }
 :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 label { display: flex; align-items: center; gap: 8px; }
 label:has(> input[type=checkbox]) { align-items: flex-start; }
@@ -93,18 +96,21 @@ img, video { display: block; max-width: 100%; border-radius: 6px; }
 .told { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .told > .bar { flex-wrap: nowrap; }
 .told .line { font-size: 15px; }
-.told .actions > select { flex: 0 1 240px; }
+.told .actions > select, .told > select { flex: 0 1 240px; }
+.told > select { width: min(240px, 100%); }
 summary { width: fit-content; color: var(--muted); font-size: 12px; }
 .item > summary { width: auto; color: inherit; font-size: 13px; }
 summary:hover { color: var(--ink); }
-.timing[open], .told details[open] { display: grid; gap: 10px; }
-.timing .actions, .told details > * + * { margin-top: 8px; }
+/* Not a grid, because the browser wraps what a fold holds in a box of its own. */
+:is(.timing, .inside details) > * + * { margin-top: 10px; }
+.timing > small { display: block; }
 .timing label { font-size: 13px; color: var(--muted); }
 .timing input { color: var(--ink); }
 
 @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .scene { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-/* On a Mac the header is the window's title bar. */
-[data-mac] .top { -webkit-app-region: drag; }
+/* On a Mac and on Windows the header is the window's title bar. */
+:is([data-mac], [data-windows]) .top { -webkit-app-region: drag; }
 [data-mac] header { padding-left: 88px; }
+[data-windows] header { padding-right: 150px; }

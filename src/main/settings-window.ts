@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { frosts, titleBar } from './title-bar';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
 
 const PLAIN = ['folder', 'tour', 'clips', 'video-studio', 'reset', 'reset-spot', 'get-key'] as const;
@@ -44,11 +45,11 @@ export class SettingsWindow {
         width, height,
         // Beside the bubble where there is room, so that the penguin can be seen while its size changes.
         x: Math.max(area.x, Math.round(area.x + (area.width - 460 - width) / 2)), y: area.y + Math.round((area.height - height) / 2),
-        minWidth: 460, minHeight: 420, show: false, title: 'Chirp settings', 
+        minWidth: 460, minHeight: 420, show: false, title: 'Chirp settings',
         ...(process.platform === 'darwin'
           // The page leaves the sidebar clear, and the system frosts what is behind it.
           ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 19, y: 19 }, vibrancy: 'sidebar' as const, backgroundColor: '#00000000' }
-          : { backgroundColor: '#1f1f20' }),
+          : { ...titleBar('#1f1f20', 44), ...(frosts() ? { backgroundMaterial: 'acrylic' as const, backgroundColor: '#00000000' } : { backgroundColor: '#262627' }) }),
         fullscreenable: false, icon: join(__dirname, 'renderer', 'assets', 'folder.png'),
         webPreferences: { preload: join(__dirname, 'settings-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false },
       }));
@@ -64,7 +65,11 @@ export class SettingsWindow {
     } else this.front();
   }
 
-  refresh() { this.win?.webContents.send('settings:view', this.view()); }
+  refresh() {
+    const view = this.view();
+    if (this.win && process.platform === 'win32') this.win.setTitleBarOverlay({ color: view.prefs.contrast ? '#000000' : '#1f1f20' });
+    this.win?.webContents.send('settings:view', view);
+  }
 
   close() { this.win?.close(); }
 

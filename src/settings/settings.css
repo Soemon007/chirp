@@ -102,10 +102,12 @@ nav:is(:root[data-contrast] *) { gap: 6px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 :root[data-calm] * { transition: none !important; }
 
-/* ---- on a Mac the page draws the title bar, and the system frosts the sidebar ---- */
-[data-mac], [data-mac] body { background: none; }
-[data-mac] nav { padding-top: 52px; -webkit-app-region: drag; }
-[data-mac] main { background: var(--ground); }
-[data-mac] section header { -webkit-app-region: drag; }
+/* ---- on a Mac and on Windows the page draws the title bar, and the system frosts the sidebar ---- */
+:is([data-mac], [data-windows]), :is([data-mac], [data-windows]) body { background: none; }
+:is([data-mac], [data-windows]) :is(nav, section header) { -webkit-app-region: drag; }
+:is([data-mac], [data-windows]) main { background: var(--ground); }
+[data-mac] nav { padding-top: 52px; }
+/* Windows puts its three buttons at the top right. */
+[data-windows] section header { padding-right: 150px; }
 /* Room for the window's own three buttons. */
 @media (max-width: 560px) { [data-mac] nav { width: 92px; align-items: center; } }
