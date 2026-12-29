@@ -28,8 +28,10 @@ jobs:
           hdiutil detach /tmp/chirp
           codesign --verify --deep --strict /Applications/Chirp.app
           echo "CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp" >> "$GITHUB_ENV"
-      - name: Capture a window with it
-        run: node scripts/smoke-video.mjs --capture
+      - name: Capture a window with it, by hand and with “Hey Chirp”
+        run: |
+          bash scripts/hey-test.sh "$PWD/hey.wav"
+          CHIRP_HEY_RECORDING="$PWD/hey.wav" node scripts/smoke-video.mjs --capture
         timeout-minutes: 3
       - name: Make a video with it
         run: node scripts/smoke-video.mjs --export
