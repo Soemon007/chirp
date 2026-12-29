@@ -22,28 +22,9 @@ jobs:
         run: |
           H=/Applications/Chirp.app/Contents/Resources/hey-chirp
           bash scripts/hey-test.sh $PWD/hey.wav || true
-          cat > d.swift <<'S'
-          import Speech
-          for l in ["en-IN","en-US","en-GB"] { let r = SFSpeechRecognizer(locale: Locale(identifier: l)); print(l, r?.supportsOnDeviceRecognition ?? false, r?.isAvailable ?? false) }
-          S
-          swiftc d.swift -o d && ./d || true
-          (sleep 40) | $H --file $PWD/hey.wav; echo "HELPER exit $?"
-
       - name: app
         continue-on-error: true
         timeout-minutes: 4
         run: CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp CHIRP_HEY_RECORDING=$PWD/hey.wav node scripts/smoke-video.mjs --capture; echo "APP exit $?"
       - if: always()
         run: screencapture -x end.png; mkdir -p out; sips -s format jpeg -s formatOptions 45 -Z 1100 end.png --out out/end.jpg >/dev/null; echo "IMG end $(base64 < out/end.jpg | tr -d '\n')"
-      - name: finder
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 3
-        run: |
-          pkill -f Chirp.app || true
-          sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "delete from access where service='kTCCServiceSpeechRecognition' and client like 'dev.chirp%'"
-          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "insert or replace into access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) values ('kTCCServiceScreenCapture','dev.chirp.app',0,2,3,1,'UNUSED',0)"
-          printf '#!/bin/bash\nexec open -W -n --env CHIRP_HEY_RECORDING=%s /Applications/Chirp.app --args "$@"\n' "$PWD/hey.wav" > wrap.sh; chmod +x wrap.sh
-          (sleep 28; screencapture -x f.png; ls ~/Library/Logs/DiagnosticReports | tail -5) & 
-          CHIRP_EXE=$PWD/wrap.sh CHIRP_HEY_RECORDING=$PWD/hey.wav perl -e 'alarm 75; exec @ARGV' node scripts/smoke-video.mjs --capture || true
-          sips -s format jpeg -s formatOptions 45 -Z 1100 f.png --out f.jpg >/dev/null; echo "IMG finder $(base64 < f.jpg | tr -d '\n')"
