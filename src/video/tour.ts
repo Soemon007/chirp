@@ -7,6 +7,8 @@ export interface Step {
   at: string[];
   /** Shown once the user has done what the step asks. */
   done?: string;
+  /** Keeps the card off the controls around the target when there is no room beside them. */
+  corner?: boolean;
 }
 
 /** The five things to do, worded for what is on the screen right now. */
@@ -53,6 +55,7 @@ export function steps(s: DeskState): Step[] {
       body: 'Pick captions or a voice at the top of the storyboard. Preview video, watch it, then Export MP4. If you change anything, preview again.',
       at: ['finish', 'storyboard'],
       done: s.preview ? 'Preview ready' : undefined,
+      corner: true,
     },
   ];
 }
@@ -171,7 +174,7 @@ export class Tour {
     if (this.at < 0) return;
     const { innerHeight: tall } = window, wide = document.documentElement.clientWidth;
     const { offsetWidth: w, offsetHeight: h } = this.card;
-    const box = this.target()?.getBoundingClientRect();
+    const target = this.target(), box = target?.getBoundingClientRect();
     this.spot.classList.toggle('whole', !box);
     if (!box) { this.spot.removeAttribute('style'); this.move(this.card, (wide - w) / 2, (tall - h) / 2); return; }
     const top = Math.max(box.top - 5, 4), bottom = Math.min(box.bottom + 5, tall - 4);
@@ -179,8 +182,11 @@ export class Tour {
     this.spot.style.width = `${box.width + 10}px`;
     this.spot.style.height = `${Math.max(bottom - top, 0)}px`;
     const y = Math.min(Math.max(top, GAP), tall - h - GAP);
-    if (box.right + GAP + w + GAP <= wide) this.move(this.card, box.right + GAP, y);
-    else if (box.left - GAP - w >= GAP) this.move(this.card, box.left - GAP - w, y);
+    // Beside the whole section, so the card never hides the controls next to the target.
+    const around = (target!.closest('section') ?? target!).getBoundingClientRect();
+    if (around.right + GAP + w + GAP <= wide) this.move(this.card, around.right + GAP, y);
+    else if (around.left - GAP - w >= GAP) this.move(this.card, around.left - GAP - w, y);
+    else if (steps(this.state!)[this.at]!.corner) this.move(this.card, wide - w - GAP, tall - h - GAP);
     else if (bottom + GAP + h <= tall) this.move(this.card, Math.min(box.left, wide - w - GAP), bottom + GAP);
     else if (top - GAP - h >= GAP) this.move(this.card, Math.min(box.left, wide - w - GAP), top - GAP - h);
     else this.move(this.card, wide - w - GAP, tall - h - GAP);
