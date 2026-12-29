@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, safeStorage, shell, systemPreferences } from 'electron';
+import { app, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, protocol, safeStorage, shell, systemPreferences } from 'electron';
 import { createReadStream, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -738,6 +738,9 @@ if (demo && !process.argv.some((arg) => arg === '--user-data-dir' || arg.startsW
   mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
 }
+
+// Chirp looks the same day and night.
+nativeTheme.themeSource = 'light';
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
