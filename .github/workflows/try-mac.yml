@@ -6,31 +6,37 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-26, macos-15, macos-14] }
-    timeout-minutes: 16
+    runs-on: macos-26
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm ci >/dev/null 2>&1; npm run package:mac 2>&1 | tail -8; cp -R release/Chirp-darwin-arm64/Chirp.app /Applications/; ls -la release/*.dmg
-      - name: voices
-        continue-on-error: true
-        timeout-minutes: 7
+      - run: npm ci >/dev/null 2>&1; npm run package:mac 2>&1 | tail -3; cp -R release/Chirp-darwin-arm64/Chirp.app /Applications/
+      - name: look
+        timeout-minutes: 5
         run: |
-          H=/Applications/Chirp.app/Contents/Resources/hey-chirp
-          bash scripts/smoke/hey-test.sh $PWD/hey.wav || true
-          say -v '?' | grep -E 'en_|hi_IN' | cut -c1-60
-          for v in Rishi Veena Lekha Aman Tara Samantha Daniel Karen Moira; do
-            say -v '?' | grep -q "^$v " || continue
-            for r in 170 215; do
-              say -v $v -r $r -o v.wav --file-format=WAVE --data-format=LEI16@24000 '[[slnc 1500]] Hey Chirp, take a screenshot. [[slnc 2500]] Hey Chirp, record a clip. [[slnc 1500]]'
-              echo "VOICE $v $r"; (sleep 13) | $H --file $PWD/v.wav | awk -F'\t' '{print "  " $0}' | tail -4
-            done
-          done
-      - name: app
-        continue-on-error: true
+          defaults write -g AppleInterfaceStyle Dark; osascript -e 'tell app "System Events" to tell appearance preferences to set dark mode to true' || true
+          P=$(mktemp -d); mkdir $P/proj; git init -q $P/proj; echo hi > $P/proj/a.txt
+          echo "{\"folder\":\"$P/proj\",\"sample\":true,\"toured\":true,\"replay\":false}" > $P/settings.json
+          /Applications/Chirp.app/Contents/MacOS/Chirp --remote-debugging-port=9333 --user-data-dir=$P >/dev/null 2>&1 &
+          cat > look.mjs <<'S'
+          import {execSync} from 'node:child_process';
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const shot=(n)=>{execSync(`screencapture -x ${n}.png; sips -s format jpeg -s formatOptions 55 -Z 1300 ${n}.png --out ${n}.jpg`);console.log('IMG '+n+' '+execSync(`base64 < ${n}.jpg | tr -d '\\n'`,{maxBuffer:1e8}))};
+          async function page(f){for(let i=0;i<60;i++){try{const l=await (await fetch('http://127.0.0.1:9333/json')).json();const e=l.find(x=>x.url.endsWith(f));if(e){const w=new WebSocket(e.webSocketDebuggerUrl);await new Promise(r=>w.onopen=r);return (x)=>new Promise(r=>{w.onmessage=m=>r(JSON.parse(m.data).result?.result?.value);w.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{expression:x,awaitPromise:true,returnByValue:true}}))})}}catch{}await sleep(300)}throw new Error('no '+f)}
+          const main=await page('index.html');await sleep(4000);shot('a-start');
+          console.log('dark?',await main("matchMedia('(prefers-color-scheme: dark)').matches"));
+          await main("chirp.send({type:'open-settings'})");const st=await page('settings.html');await sleep(2500);shot('b-settings');
+          console.log('nav',await st("[...document.querySelectorAll('nav button,[role=tab]')].map(b=>b.textContent.trim()).join('|')"));
+          await st("[...document.querySelectorAll('nav button,[role=tab]')][1]?.click()");await sleep(1200);shot('c-settings2');
+          await st("window.settings.send({type:'video-studio'})");const d=await page('desk.html');await sleep(3000);shot('d-studio');
+          await d("[...document.querySelectorAll('button')].find(b=>/tour|how it works|show me/i.test(b.textContent))?.click()");await sleep(1500);shot('e-tour');
+          process.exit(0);
+          S
+          (cd $P/proj; sleep 1); node look.mjs; cat $P/*.log 2>/dev/null | tail -5; pkill -f Chirp.app || true
+      - name: smoke
         timeout-minutes: 4
-        run: CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp CHIRP_HEY_RECORDING=$PWD/hey.wav node scripts/smoke/smoke-video.mjs --capture; echo "APP exit $?"
+        run: |
+          CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp node scripts/smoke/smoke.mjs | tail -3
+          i=0; for f in smoke/*.png; do n=$(basename $f .png); sips -s format jpeg -s formatOptions 55 -Z 800 $f --out x.jpg >/dev/null; echo "IMG sm-$n $(base64 < x.jpg | tr -d '\n')"; done

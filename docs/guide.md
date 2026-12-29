@@ -4,16 +4,19 @@ Everything Chirp can do, in detail. For a quick look, start with the [README](..
 
 ## Settings
 
+![The settings window, open on the project folder and the Sarvam key](screens/settings.png)
+
 | Section | What you can change |
 |---|---|
-| Look | Size of the penguin, its size while it sleeps, whether it naps in view or hides |
-| Accessibility | Text size, stronger contrast, less movement |
+| Project | Folder, Sarvam key, project memory |
+| Penguin | Size of the penguin, its size while it sleeps, whether it naps in view or hides |
 | Voice | Hinglish or English, voice on or off, volume. The speaker on the penguin's folder and the tray menu mute it too, and it stays muted until you change it |
 | Nudges | How often it speaks up, and whether it gets pushier |
 | Clips | Instant replay, clip length, automatic clip saving, and access to Video studio |
-| Shortcuts | Both key combinations |
 | Posts | What goes at the end of every post, screenshots |
-| Project | Folder, Sarvam key, project memory, start with the computer, the tour, reset |
+| Shortcuts | Both key combinations |
+| Accessibility | Text size, stronger contrast, less movement |
+| General | Start with the computer, the tour, reset |
 
 The settings window works with the keyboard and with screen readers. Chirp follows the system's reduced motion setting on its own.
 
@@ -42,13 +45,9 @@ Choose **Write a post**, select a category and scope, then choose X or LinkedIn 
 
 Open **Post evidence** on the draft to inspect its claims and sources. You can save edits, regenerate from the same story, or reopen a saved draft. If there is too little memory, choose **Quick draft** to use recent Git activity and diary entries.
 
-| Set up a draft | Choose a category |
-|---|---|
-| ![The V2 composer with date range, platform, language, and context controls](screens/v2-compose.png) | ![The category picker with all seven V2 post categories](screens/v2-categories.png) |
-
-| LinkedIn in Hinglish | LinkedIn in English |
-|---|---|
-| ![A sample Tidepool draft in Hinglish with editing and evidence controls](screens/v2-linkedin-hinglish.png) | ![The same Tidepool draft in English with an Open LinkedIn button](screens/v2-linkedin-english.png) |
+| Set up a draft | LinkedIn in Hinglish | LinkedIn in English |
+|---|---|---|
+| ![The Write a post form, with category, writing style, dates, platform and language](screens/v2-compose.png) | ![A sample Tidepool draft in Hinglish with editing and evidence controls](screens/v2-linkedin-hinglish.png) | ![The same Tidepool draft in English with an Open LinkedIn button](screens/v2-linkedin-english.png) |
 
 ## Make a video from a verified post
 
