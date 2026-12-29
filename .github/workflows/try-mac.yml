@@ -5,27 +5,8 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  intel:
     runs-on: macos-15-intel
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run package:mac
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Chirp-Mac-built-on-Intel
-          path: release/Chirp-Mac.dmg
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15, macos-14]
-    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +15,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: sed -i '' -e 's/arm64/x64/g' scripts/package/package.mjs && sed -i '' -e 's/darwin-arm64/darwin-x64/g' -e 's/arm64-apple/x86_64-apple/' scripts/package/dmg.sh
       - run: npm run package:mac
       - name: Install it
         run: |
@@ -48,12 +30,14 @@ jobs:
           CHIRP_HEY_RECORDING="$PWD/hey.wav" node scripts/smoke/smoke-video.mjs --capture
         timeout-minutes: 3
       - name: Make a video with it
+        if: always()
         run: node scripts/smoke/smoke-video.mjs --export --format=both
         timeout-minutes: 6
       - name: Run it and commit something
+        if: always()
         run: node scripts/smoke/smoke.mjs
         timeout-minutes: 4
       - uses: actions/upload-artifact@v4
         with:
-          name: Chirp-Mac-${{ matrix.os }}
+          name: Chirp-Mac-Intel-test
           path: release/Chirp-Mac.dmg
