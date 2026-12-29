@@ -1,6 +1,6 @@
 // Listens for “Hey Chirp” on a Mac. It writes what it hears to Chirp, which looks for the two commands and keeps nothing.
 // Recognition happens on this Mac only: without an installed English model it stops, and never falls back to Apple's servers.
-//   out: "ready", then "<turn>\t<words so far>"; before leaving: "no-speech-permission", "no-microphone", "no-model" or "failed <why>"
+//   out: "ready", then "<turn>\t<words so far>"; before leaving: "no-speech-permission", "no-microphone", "no-dictation", "no-model" or "failed <why>"
 //   in:  "next" starts a new turn; the end of the input means Chirp is gone
 import AVFoundation
 import Speech
@@ -47,6 +47,8 @@ final class Listener {
           say("\(mine)\t\(result.bestTranscription.formattedString.replacingOccurrences(of: "\n", with: " "))")
         }
         if let error {
+          let problem = error as NSError
+          if problem.domain == "kLSRErrorDomain" && problem.code == 201 || problem.localizedDescription.contains("Dictation") { leave("no-dictation") }
           // Silence ends a turn with an error as well. Only a run of quick ones means that it doesn't work.
           self.failures = Date().timeIntervalSince(self.began) < 2 ? self.failures + 1 : 0
           if self.failures > 5 { leave("failed \(error.localizedDescription)") }
@@ -111,7 +113,8 @@ SFSpeechRecognizer.requestAuthorization { status in
     mine.next()
     if let recording { mine.play(recording) } else { mine.start() }
     Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in mine.tidy() }
-    say("ready")
+    // macOS says only after a moment that it won't listen, for instance because Dictation is off.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { say("ready") }
   }
 }
 

@@ -8,7 +8,7 @@ jobs:
   mac:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-26, macos-15] }
+      matrix: { os: [macos-26] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
@@ -28,7 +28,7 @@ jobs:
           S
           swiftc d.swift -o d && ./d || true
           (sleep 40) | $H --file $PWD/hey.wav; echo "HELPER exit $?"
-          log show --last 2m --predicate 'process == "tccd" AND eventMessage CONTAINS "Speech"' --style compact 2>/dev/null | tail -8 | cut -c1-400
+
       - name: app
         continue-on-error: true
         timeout-minutes: 4
