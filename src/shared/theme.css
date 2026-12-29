@@ -1,0 +1,57 @@
+/**
+ * Chirp's look, shared by the bubble, the settings and the Video studio.
+ * The neutrals and the blue come from the penguin's own feathers. Orange belongs to the folder, red to recording and errors.
+ * Use these names instead of new colours, so that every window changes together. They follow the system's light or dark mode.
+ */
+:root {
+  color-scheme: light dark;
+  --ink: #171b2b;            /* text */
+  --muted: #59607a;          /* secondary text */
+  --sheet: #ffffff;          /* the surface that content sits on */
+  --ground: #f3f4f8;         /* behind the surfaces */
+  --raised: #eceef4;         /* fills: quiet buttons, chips, tracks */
+  --raised-hover: #e1e4ed;
+  --line: #dfe2ea;           /* hairlines between things */
+  --edge: #858ca3;           /* outlines of things you can fill in */
+  --accent: #3a4da3;         /* the main action, and what is on or selected */
+  --accent-hover: #2f4090;
+  --on-accent: #ffffff;
+  --accent-wash: #e9ecf8;
+  --danger: #b3261e;
+  --danger-wash: #fcebe9;
+  --good: #1f7a4d;
+  --good-wash: #e4f4ec;
+  --folder: #cf4a20;
+  --shadow: rgb(23 27 43 / 0.16);
+  --focus: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent);
+  --radius: 8px;
+  --radius-large: 12px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sans: -apple-system, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #eef0f7;
+    --muted: #a3aac2;
+    --sheet: #1f2333;
+    --ground: #171a27;
+    --raised: #2b3044;
+    --raised-hover: #363c54;
+    --line: #30364b;
+    --edge: #737b98;
+    --accent: #a3b2f7;
+    --accent-hover: #b9c5fa;
+    --on-accent: #151a30;
+    --accent-wash: #2c3454;
+    --danger: #ff9c92;
+    --danger-wash: #46262a;
+    --good: #7fd6a8;
+    --good-wash: #1f3d33;
+    --shadow: rgb(0 0 0 / 0.42);
+  }
+}
+/* "Stronger contrast" in the settings. */
+:root[data-contrast] { --ink: #000; --muted: #20242f; --line: #6b7080; --edge: #000; --accent: #24368a; --accent-hover: #17256b; --danger: #8f1510; }
+@media (prefers-color-scheme: dark) {
+  :root[data-contrast] { --ink: #fff; --muted: #e3e6f1; --sheet: #0d0f17; --ground: #000; --line: #8d94ab; --edge: #fff; --accent: #c6d0ff; --accent-hover: #dde3ff; --danger: #ffc0ba; }
+}
