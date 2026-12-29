@@ -9,7 +9,7 @@
 
 [![Watch the two-minute Chirp demo video](docs/screens/demo-poster.png)](docs/demo.mp4?raw=true)
 
-Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When you've fought one file for hours, undone something you built, or got new results, it wakes up and asks one question. Answer in Hindi, English, or both, by voice or by typing. Chirp keeps your words in a build diary.
+Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When you've fought one file for hours, undone something you built, or got new results, it wakes up and asks one question. Answer in Hindi, English, Tamil or Marathi, by voice or by typing. Chirp keeps your words in a build diary.
 
 When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself. It can also turn a post into a narrated video, upright or landscape, from screen clips you approve.
 
@@ -57,7 +57,7 @@ The first time, Chirp offers a one-minute tour of everything it does. After that
 
 | Step | Sarvam product | What it does |
 |---|---|---|
-| Turn your answer into text | Saaras (`saaras:v4`) | Understands Hindi, English and the mix, and writes it in Roman letters. File and project names are passed along so it gets them right. |
+| Turn your answer into text | Saaras (`saaras:v4`) | Understands Hindi, English and the mix, or [Tamil or Marathi](#languages) if you choose it in the settings, and writes it in Roman letters. File and project names are passed along so it gets them right. |
 | Is this worth a post? | Prism (`sarvam-prism`) | Gives a probability. Chirp speaks up at 0.7 or higher. |
 | Questions, project memory, and drafts | Sarvam 105B (`sarvam-105b`) | Analyzes commits and answers for enabled projects, writes contextual questions and nudges, and drafts posts from your diary. |
 | Say it out loud | Bulbul (`bulbul:v4-flash`) | Speaks the line in Hindi mixed with English. If it fails, the bubble still appears. |
@@ -65,6 +65,16 @@ The first time, Chirp offers a one-minute tour of everything it does. After that
 | Analyze an approved keyframe | Clef (`clef`) and GLM-5.3 Flash (`glm5.3-flash`) | Clef scores relevance and legibility. GLM describes what the frame shows. |
 | Narrate a video | Bulbul (`bulbul:v4-flash`) | Synthesizes speech by clause at the pace set for each beat. |
 | Time captions and reveals | Saaras (`saaras:v4`) | Returns word timestamps for the assembled synthesized narration when timing is enabled. |
+
+### Languages
+
+| | Languages |
+|---|---|
+| Answer out loud | Hindi, English, Hinglish, Tamil and Marathi |
+| Chirp's voice, questions and posts | Hinglish and English |
+| “Hey Chirp” commands | English |
+
+Choose Tamil or Marathi in **Settings → Voice → You answer in**. That choice is newer than the 1.0 download, so for now it needs Chirp [run from the code](#run-from-the-code). Saaras gets the language code, and your answer appears in Roman letters for you to check before it's saved.
 
 For spoken Hinglish post nudges, Sarvam 105B can write Roman Hindi for the bubble and Devanagari for Bulbul's voice.
 

@@ -10,7 +10,7 @@ Everything Chirp can do, in detail. For a quick look, start with the [README](..
 |---|---|
 | Project | Folder, Sarvam key, project memory |
 | Penguin | Size of the penguin, its size while it sleeps, whether it naps in view or hides |
-| Voice | Hinglish or English, voice on or off, volume. The speaker on the penguin's folder and the tray menu mute it too, and it stays muted until you change it |
+| Voice | Chirp speaks Hinglish or English. You answer in Hindi or English, Tamil, or Marathi. Voice on or off, volume. The speaker on the penguin's folder and the tray menu mute it too, and it stays muted until you change it |
 | Nudges | How often it speaks up, and whether it gets pushier |
 | Clips | Instant replay, clip length, automatic clip saving, and access to Video studio |
 | Posts | What goes at the end of every post, screenshots |
