@@ -7,7 +7,7 @@
 [![Mac](https://github.com/Soemon007/chirp/actions/workflows/mac.yml/badge.svg?branch=main)](https://github.com/Soemon007/chirp/actions/workflows/mac.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-![You undo an approach, Chirp asks what broke, you answer in Hinglish, and your words become the post](docs/screens/chirp.gif)
+[![Watch the two-minute Chirp demo video](docs/screens/demo-poster.png)](docs/demo.mp4?raw=true)
 
 Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When you've fought one file for hours, undone something you built, or got new results, it wakes up and asks one question. Answer in Hindi, English, or both, by voice or by typing. Chirp keeps your words in a build diary.
 
