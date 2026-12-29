@@ -36,6 +36,7 @@ const [out] = await packager({
     extendInfo: {
       LSUIElement: true, // lives in the menu bar, not the Dock
       NSMicrophoneUsageDescription: 'Chirp listens while you answer a question, and for “Hey Chirp” while you have that turned on.',
+      NSSpeechRecognitionUsageDescription: 'Chirp uses this Mac’s own speech recognition for “Hey Chirp”. What you say stays on this Mac.',
     },
   } : {
     platform: 'win32', arch: 'x64', icon: 'scripts/icon.ico',
