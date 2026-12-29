@@ -44,7 +44,7 @@ export function steps(s: DeskState): Step[] {
     },
     {
       title: 'Adjust a scene, or don’t',
-      body: s.plan ? 'Each card is one scene. Swap its shot, or move and remove it. The timing boxes are optional. Lock keeps a scene when you regenerate.'
+      body: s.plan ? 'Each card is one scene. Swap its shot, or move and remove it. Timing is optional. Lock keeps a scene when you regenerate.'
         : 'Each scene gets a card here once the storyboard is ready. You can swap its shot, move it, remove it, or lock it.',
       at: ['scene', 'storyboard'],
     },
