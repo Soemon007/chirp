@@ -1,6 +1,7 @@
 import type { DeskAction, DeskMedia, DeskState } from './desk-ipc';
 import { spokenLine, wholeFrame, type CaptureRegion, type Preset, type Region, type VideoBeat } from './types';
 import { creatorSpeed } from './pacing';
+import { Tour } from './tour';
 
 const api = window.videoDesk;
 const desk = document.querySelector<HTMLElement>('#desk')!;
@@ -8,6 +9,7 @@ const heading = document.querySelector<HTMLElement>('#story')!;
 const status = document.querySelector<HTMLElement>('#status')!;
 const cancel = document.querySelector<HTMLButtonElement>('#cancel')!;
 const progress = document.querySelector<HTMLProgressElement>('#progress')!;
+const tour = new Tour(document.querySelector<HTMLButtonElement>('#how')!);
 let selectedWindow = '';
 let region: CaptureRegion = { crop: { ...wholeFrame }, mask: null };
 let last: DeskState;
@@ -17,6 +19,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className 
   const node = document.createElement(tag);
   node.className = className;
   node.textContent = text;
+  return node;
+}
+
+/** Names a part of the page for the tour to point at. */
+function anchor<T extends HTMLElement>(node: T, name: string) {
+  node.dataset.tour = name;
   return node;
 }
 
@@ -85,7 +93,7 @@ function percentInputs(label: string, rect: Region, updated: () => void) {
 }
 
 function capture(s: DeskState) {
-  const section = el('section');
+  const section = anchor(el('section'), 'capture');
   section.append(el('h2', 'Screen capture'));
   if (s.sample) {
     section.append(el('p', 'This is a sample project. Open a real project to capture a window.'));
@@ -150,7 +158,7 @@ function libraryItem(s: DeskState, item: DeskMedia) {
 }
 
 function media(s: DeskState) {
-  const section = el('section');
+  const section = anchor(el('section'), 'media');
   section.append(el('h2', 'Project media'), button('Import screenshot or clip', { type: 'import' }, s.busy));
   if (s.cloud) section.append(
     checkbox('Allow sending approved keyframes to Sarvam', s.visualEnabled, (enabled) => void send({ type: 'visual', enabled })),
@@ -170,6 +178,7 @@ function timeField(label: string, value: number, disabled: boolean) {
 
 function beatCard(s: DeskState, beat: VideoBeat, index: number) {
   const card = el('article', '', 'card');
+  if (index === 0) anchor(card, 'scene');
   const locked = s.busy || !!beat.locked;
   const asset = s.media.find((item) => item.id === beat.assetId);
   card.append(el('h3', beat.label), el('p', spokenLine(beat)));
@@ -225,7 +234,7 @@ function beatCard(s: DeskState, beat: VideoBeat, index: number) {
 }
 
 function storyboard(s: DeskState) {
-  const section = el('section');
+  const section = anchor(el('section'), 'storyboard');
   section.append(el('h2', 'Storyboard'));
   const presets: [string, string][] = [['full_project', 'Full Project'], ['build_update', 'Build Update']];
   if (s.sample) section.append(row(...presets.map(([preset, label]) => button(label + ' sample', { type: 'sample', preset: preset as Preset }, s.busy))));
@@ -237,18 +246,23 @@ function storyboard(s: DeskState) {
   const voice = choice('Narration', [['captions', 'Captions only'], ['stock', s.sample && !s.cloud ? 'Local sample voice' : 'Bulbul creator voice'],
     ['recorded', 'Recorded takes']], s.narration, (mode) => void send({ type: 'narration', mode: mode as DeskState['narration'] }));
   preset.disabled = s.busy; voice.disabled = s.busy;
-  section.append(row(preset, voice, button(s.plan ? 'Regenerate storyboard' : 'Generate storyboard', { type: 'generate' }, s.busy, true)));
+  section.append(anchor(row(preset, voice, button(s.plan ? 'Regenerate storyboard' : 'Generate storyboard', { type: 'generate' }, s.busy, true)), 'generate'));
   if (s.plan?.director) section.append(el('small', s.plan.director === 'sarvam-105b'
     ? 'Director: Sarvam 105B' : 'Director: local'));
   if (s.narration === 'stock' && s.cloud) section.append(checkbox('Use Saaras for caption and reveal timing (sends synthesized narration)', s.alignEnabled,
     (enabled) => void send({ type: 'align', enabled })));
   if (s.plan) section.append(...s.plan.beats.map((beat, index) => beatCard(s, beat, index)),
-    row(button('Preview video', { type: 'preview' }, s.busy, true), button('Export MP4', { type: 'export' }, s.busy || !s.preview)),
+    anchor(row(button('Preview video', { type: 'preview' }, s.busy, true), button('Export MP4', { type: 'export' }, s.busy || !s.preview)), 'finish'),
     ...(s.preview ? [player(s.preview)] : []));
   return section;
 }
 
 function render(s: DeskState, force = false) {
+  draw(s, force);
+  tour.update(s);
+}
+
+function draw(s: DeskState, force: boolean) {
   last = s;
   if (selectedWindow && !s.windows.some((item) => item.id === selectedWindow)) selectedWindow = '';
   heading.textContent = [s.sample ? 'Sample project' : '', s.story].filter(Boolean).join(' · ');

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, screen } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
@@ -36,13 +36,13 @@ export class SettingsWindow {
   open() {
     if (!this.win) {
       const area = screen.getPrimaryDisplay().workArea;
-      const width = Math.min(640, area.width);
-      const height = Math.min(720, area.height);
+      const width = Math.min(760, area.width);
+      const height = Math.min(640, area.height);
       const win = (this.win = new BrowserWindow({
         width, height,
         // Beside the bubble where there is room, so that the penguin can be seen while its size changes.
         x: Math.max(area.x, Math.round(area.x + (area.width - 460 - width) / 2)), y: area.y + Math.round((area.height - height) / 2),
-        minWidth: 460, minHeight: 420, show: false, title: 'Chirp settings', backgroundColor: '#fbfaf7',
+        minWidth: 460, minHeight: 420, show: false, title: 'Chirp settings', backgroundColor: nativeTheme.shouldUseDarkColors ? '#171a27' : '#f3f4f8',
         fullscreenable: false, icon: join(__dirname, 'renderer', 'assets', 'folder.png'),
         webPreferences: { preload: join(__dirname, 'settings-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false },
       }));

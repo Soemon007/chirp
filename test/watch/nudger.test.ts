@@ -191,7 +191,7 @@ describe('Nudger', () => {
     fail = false;
     await t.n.forceNudge();
     expect(t.nudges).toHaveLength(1);
-    expect(t.nudges[0]!.speech).toBeNull();
+    expect(t.nudges[0]).toMatchObject({ speech: null, standIn: { text: 'hi', lang: 'hi-IN' } });
   });
 
   it('stays silent when stopped mid-evaluation', async () => {
@@ -222,5 +222,6 @@ describe('Nudger', () => {
     expect(t.nudges[0]!.level).toBe(0);
     expect(t.tones[0]!.asked).toBe(0);
     expect(speak).not.toHaveBeenCalled();
+    expect(t.nudges[0]!.standIn).toBeUndefined();
   });
 });

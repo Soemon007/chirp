@@ -33,7 +33,21 @@ You also need [Git](https://git-scm.com). A [Sarvam key](https://dashboard.sarva
 2. Go to **System Settings → Privacy & Security**, scroll down to the message about Chirp and choose **Open Anyway**.
 3. Confirm with **Open Anyway** and your password or Touch ID. You only do this once for each version you download.
 
-Chirp then lives in the menu bar and on the Dock's edge. The instant replay and Video studio also need **Screen & System Audio Recording**, in the same Privacy & Security settings. After an update, macOS may ask for it again.
+Chirp then lives in the menu bar and on the Dock's edge.
+
+#### What your Mac will ask you to allow
+
+You can say no to any of these. Only the feature beside it stops working.
+
+| Allow | What it's for | Where to turn it on later |
+|---|---|---|
+| **Microphone** | Answering out loud, and “Hey Chirp” | Privacy & Security → Microphone |
+| **Screen & System Audio Recording** | Screenshots for posts, instant replay and Video studio. Clips have no sound. | Privacy & Security → Screen & System Audio Recording |
+| **Speech Recognition** | “Hey Chirp” only. Chirp uses the Mac's own recognition, and your speech stays on the Mac. | Privacy & Security → Speech Recognition |
+| **Dictation** | “Hey Chirp” only. macOS doesn't ask for this one, so turn it on yourself. | Keyboard → Dictation |
+| **Keychain**, if asked | Storing your Sarvam key encrypted. Choose **Always Allow**. | It asks again when needed |
+
+All of these are in **System Settings**. Quit Chirp from the menu bar and open it again after you allow screen recording. After an update, macOS may ask for some of them again.
 
 The first time, Chirp offers a one-minute tour of everything it does. After that, drag your project folder onto the penguin.
 
@@ -83,7 +97,7 @@ Now the real thing. Open **Settings**, **Project** and paste your Sarvam key. If
 | It can't hear you | Allow the microphone for desktop apps in your system's privacy settings, or type the answer. |
 | No tray icon | Look behind the `^` arrow next to the clock. |
 | "I can't find Git" | Install Git, open a new terminal, and start Chirp again. |
-| No sound | Sample mode is silent. In live mode, check the volume; the bubble works without the voice. |
+| No sound | Click the speaker on the penguin's folder to unmute it, then check the volume in the settings. Without a Sarvam key, Chirp uses your computer's own voice. |
 | PowerShell says scripts are disabled | Use Command Prompt, or type `npm.cmd` instead of `npm`. |
 
 ## What it looks like

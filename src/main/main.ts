@@ -14,16 +14,16 @@ import type { MemoryQuestion, ProjectLocation } from '../memory/types';
 import { MemoryWorker } from '../memory/worker';
 import { PostService } from '../posts/service';
 import { DemoPostClient, demoProject, seedDemoPosts } from '../posts/demo';
-import type { Look } from '../shared/ipc';
+import { standInFor, type Look } from '../shared/ipc';
 import { cleanPrefs, keysLabel, PACE, type Prefs } from '../shared/prefs';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
-import type { Brain, Clip, Moment } from '../shared/types';
+import type { Brain, Clip, Line, Moment, Speech } from '../shared/types';
 import { collectContext, gitAvailable, isRepo } from '../watch/git';
 import { Nudger } from '../watch/nudger';
 import { parseAction, parseDrag } from './actions';
 import { Badge } from './badge';
 import { isAllowedUrl } from './compose';
-import { Controller, type Question } from './controller';
+import { Controller, savedLine, type Question } from './controller';
 import { Diary, type DiaryAccess } from './diary';
 import { MemoryDiary } from './memory-diary';
 import { readDockWidth } from './dock';
@@ -217,8 +217,10 @@ async function start() {
     saving = true;
     const clip = await capture('').finally(() => { saving = false; });
     if (!clip) return controller.showError(new Plain(replayPaused || settings.paused ? 'The replay is paused, so there was nothing to save. Click the dot on my folder to start it again.' : "I couldn't save that one. The replay may only just have started."));
-    const line = settings.language === 'english' ? 'Got it on film! What just happened?' : 'Clip mil gayi! Abhi kya hua?';
-    void ask({ moment: { kind: 'logged' }, line, speech: null, clip });
+    const line = settings.language === 'english' ? { text: 'Got it on film! What just happened?', spoken: 'Got it on film! What just happened?' }
+      : { text: 'Clip mil gayi! Abhi kya hua?', spoken: 'Clip मिल गई! अभी क्या हुआ?' };
+    await ask({ moment: { kind: 'logged' }, line: line.text, speech: null, clip });
+    if (controller.state.view === 'ask' && controller.state.line === line.text) void aloud(line);
   }
 
   async function turnReplay(on: boolean, tell = true) {
@@ -274,7 +276,11 @@ async function start() {
       return new PostService(store, project.id, new SarvamClient(key), settings.suffix,
         () => settings.folder === project.folder && memoryProject?.id === project.id && apiKey() === key);
     },
-    push: (s) => { perch.push(s); if (s.view === 'hidden' && isSetUp()) show?.dismissed(); },
+    push: (s) => {
+      perch.push(s);
+      if (s.view === 'saved') void aloud(savedLine(s.waiting, settings.language));
+      if (s.view === 'hidden' && isSetUp()) show?.dismissed();
+    },
     brain,
     redact: redactContext,
     friendly,
@@ -318,6 +324,7 @@ async function start() {
     openDiary: () => controller.showDiary(),
     pickFolder: () => controller.showSetup(undefined, true),
     openSettings: () => settingsWindow.open(),
+    toggleMute: () => toggleMute(),
     tour: () => controller.showTour('tour'),
     togglePause: () => { settings.paused = !settings.paused; settle(); watch(); },
     toggleReplay: () => void turnReplay(!settings.replay),
@@ -376,6 +383,11 @@ async function start() {
         return follow(now);
       }
     }
+  }
+
+  function toggleMute() {
+    changePrefs({ voice: !settings.prefs.voice });
+    updateTray();
   }
 
   function changePrefs(change: Partial<Prefs>) {
@@ -515,7 +527,7 @@ async function start() {
       : null;
     if (worker !== memoryWorker || !controller.canInterrupt || !store.questionShown(project.id, q.id)) return;
     controller.onQuestion({
-      moment: { kind: 'logged' }, line: q.text, speech,
+      moment: { kind: 'logged' }, line: q.text, speech, ...(speech ? {} : { standIn: standInFor(q.text, settings.language) }),
       memory: { id: q.id, commit: q.commit, skip: () => store.questionSkipped(project.id, q.id) },
     });
   }
@@ -579,6 +591,23 @@ async function start() {
     updateTray();
   }
 
+  /** Chirp's fixed lines, so that each is made only once. */
+  const clips = new Map<string, Speech>();
+  /** Reads out what is already on the screen, so that the user never waits for the voice. */
+  async function aloud(line: Line) {
+    if (!settings.prefs.voice) return;
+    const { state } = controller;
+    const { language } = settings;
+    const key = `${language} ${line.spoken}`;
+    let speech = clips.get(key) ?? null;
+    if (!speech && !mock()) {
+      speech = await Promise.resolve().then(() => brain().speak(line, language)).catch(() => null);
+      if (speech) clips.set(key, speech);
+    }
+    // The user has moved on, or is already answering.
+    if (controller.state === state) perch.say({ line: line.text, speech, standIn: standInFor(line.spoken, language) });
+  }
+
   /** The user came to tell something: ask, or hand the keyboard to the bubble that is already there. */
   function summon() {
     if (controller.state.view !== 'hidden') perch.focus();
@@ -587,13 +616,12 @@ async function start() {
     else void tell();
   }
 
-  /** Silent, because the user is about to speak. */
   async function tell() {
     const selected = folder();
     const moment: Moment = { kind: 'logged' };
-    const { text } = await brain().ask(moment, '', settings.language);
+    const line = await brain().ask(moment, '', settings.language);
     if (selected !== folder()) return;
-    controller.onQuestion({ moment, line: text, speech: null });
+    if (controller.onQuestion({ moment, line: line.text, speech: null })) void aloud(line);
   }
 
   /** Chosen in the dialog or dropped on the penguin. */
@@ -664,6 +692,7 @@ async function start() {
       controller.showSetup();
     } else if (action.type === 'get-key') void shell.openExternal(KEY_PAGE);
     else if (action.type === 'open-settings') settingsWindow.open();
+    else if (action.type === 'mute') toggleMute();
     else if (action.type === 'tour-start') controller.showTour('tour');
     else if (action.type === 'tour-end') {
       settings.toured = true;

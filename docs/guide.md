@@ -8,7 +8,7 @@ Everything Chirp can do, in detail. For a quick look, start with the [README](..
 |---|---|
 | Look | Size of the penguin, its size while it sleeps, whether it naps in view or hides |
 | Accessibility | Text size, stronger contrast, less movement |
-| Voice | Hinglish or English, voice on or off, volume |
+| Voice | Hinglish or English, voice on or off, volume. The speaker on the penguin's folder and the tray menu mute it too, and it stays muted until you change it |
 | Nudges | How often it speaks up, and whether it gets pushier |
 | Clips | Instant replay, clip length, automatic clip saving, and access to Video studio |
 | Shortcuts | Both key combinations |
@@ -51,6 +51,8 @@ Open **Post evidence** on the draft to inspect its claims and sources. You can s
 | ![A sample Tidepool draft in Hinglish with editing and evidence controls](screens/v2-linkedin-hinglish.png) | ![The same Tidepool draft in English with an Open LinkedIn button](screens/v2-linkedin-english.png) |
 
 ## Make a video from a verified post
+
+The first time you open Video studio, a short tour points at each step. **How it works**, at the top of the window, brings it back.
 
 1. Open **Video studio** from the Chirp tray. Select the project window, check the crop preview, and start capture. Add a mask if the window includes private content. The studio and tray show when capture is active.
 2. Take a screenshot, record an eight-second screen clip, or save the recent replay. To use hands-free capture, enable **Voice Capture** for that session and say “Hey Chirp, take a screenshot” or “Hey Chirp, record a clip.” This uses the computer’s own English speech recognition, and what you say stays on the computer. On a Mac it comes with the installed app, and Dictation has to be on under **System Settings → Keyboard**. The microphone listens during the enabled session. Keep that window open and work in it or in any other. Chirp makes a sound when it saves something, and the studio shows the last words it heard, which helps if a command doesn’t work. Clips contain silent screen footage.

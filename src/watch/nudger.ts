@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { basename } from 'node:path';
 import { pushiness, type ActivityContext, type Brain, type Language, type Line, type Moment, type Speech, type Tone, type Trigger } from '../shared/types';
+import { standInFor, type StandInVoice } from '../shared/ipc';
 import { collectContext, commitExists, countOwnCommits, headHash } from './git';
 import { isResultsPath, MomentSpotter } from './moments';
 import { ProjectWatcher } from './watcher';
@@ -25,6 +26,7 @@ export interface Nudge {
   ctx: ActivityContext;
   line: string;
   speech: Speech | null;
+  standIn?: StandInVoice;
   /** How pushy the line is. */
   level: 0 | 1 | 2 | 3;
 }
@@ -33,6 +35,7 @@ export interface Question {
   moment: Moment;
   line: string;
   speech: Speech | null;
+  standIn?: StandInVoice;
 }
 
 export interface NudgerOptions {
@@ -96,6 +99,10 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
 
   private get cooldownMs() { return this.opts.pace?.().nudge ?? this.opts.cooldownMs ?? DEFAULT_COOLDOWN_MS; }
   private get questionCooldownMs() { return this.opts.pace?.().question ?? this.opts.questionCooldownMs ?? QUESTION_COOLDOWN_MS; }
+  /** For when there is no clip. */
+  private standIn(line: Line, language: Language, speech: Speech | null): { standIn?: StandInVoice } {
+    return speech || !(this.opts.voice?.() ?? true) ? {} : { standIn: standInFor(line.spoken, language) };
+  }
   private async speak(line: Line, language: Language): Promise<Speech | null> {
     return (this.opts.voice?.() ?? true) ? this.opts.brain().speak(line, language) : null;
   }
@@ -152,7 +159,7 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
     const language = this.opts.language?.() ?? 'hinglish';
     const line = await brain.ask(moment, basename(this.repoPath), language);
     const speech = await this.speak(line, language).catch(() => null);
-    return { moment, line: line.text, speech };
+    return { moment, line: line.text, speech, ...this.standIn(line, language, speech) };
   }
 
   private readonly onSaved = (paths: string[]): void => {
@@ -279,7 +286,7 @@ export class Nudger extends EventEmitter<{ question: [Question]; nudge: [Nudge];
     this.clearWaiting();
     const saved = this.opts.store.get();
     this.opts.store.set({ ...saved, lastNudgeAt: this.now(), lastSeenHash: head ?? since, asked: saved.asked + 1 });
-    this.emit('nudge', { ctx, line: line.text, speech, level: pushiness(asked) });
+    this.emit('nudge', { ctx, line: line.text, speech, ...this.standIn(line, tone.language, speech), level: pushiness(asked) });
     return true;
   }
 
