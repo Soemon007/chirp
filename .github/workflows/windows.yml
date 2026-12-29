@@ -99,13 +99,21 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
       - name: Fetch the tested installers
+        # A commit that only touches the documentation or these workflows has no tests of its own, and uses those of the commit before it.
         run: |
-          for w in windows mac; do
-            id=$(gh run list --workflow $w.yml --event push --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-            [ -n "$id" ] || { echo "::error::The $w tests have not passed for this commit yet."; exit 1; }
-            gh run download "$id" --name "$([ $w = mac ] && echo Chirp-Mac || echo Chirp-Setup)" --dir out
+          run() { gh run list --workflow $1.yml --event push --commit "$2" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'; }
+          for commit in $(git rev-list --first-parent -n 15 HEAD); do
+            git diff --quiet "$commit" HEAD -- . ':!README.md' ':!docs' ':!.github' || break
+            windows=$(run windows "$commit"); mac=$(run mac "$commit")
+            [ -n "$windows" ] && [ -n "$mac" ] && break
           done
+          if [ -z "$windows" ] || [ -z "$mac" ]; then echo "::error::The tests have not passed for this version yet."; exit 1; fi
+          echo "Built from $commit"
+          gh run download "$windows" --name Chirp-Setup --dir out
+          gh run download "$mac" --name Chirp-Mac --dir out
           ls -l out
       - name: Publish them
         run: |
