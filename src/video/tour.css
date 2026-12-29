@@ -3,9 +3,9 @@
 .tour-spot[hidden], .tour-card[hidden], .tour-card [hidden], #how[hidden] { display: none; }
 .tour-spot { position: fixed; z-index: 10; border-radius: 14px; pointer-events: none; outline: 2px solid var(--accent); box-shadow: 0 0 0 200vmax rgb(0 0 0 / .55); }
 .tour-spot.whole { inset: 0; outline: 0; border-radius: 0; background: rgb(0 0 0 / .55); box-shadow: none; }
-.tour-card { position: fixed; z-index: 11; width: min(320px, calc(100vw - 28px)); display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #20282d; box-shadow: 0 12px 32px rgb(0 0 0 / .45); }
+.tour-card { position: fixed; z-index: 11; width: min(320px, calc(100vw - 28px)); display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); box-shadow: 0 12px 32px var(--shadow); }
 .tour-card h2:focus { outline: 0; }
 .tour-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tour-row .primary { margin-left: auto; }
-.tour-card .tour-close { padding: 2px 8px; border-color: transparent; background: none; color: var(--muted); }
-.tour-done { color: var(--accent); font-weight: 650; }
+.tour-card .tour-close { height: 26px; padding: 0 8px; margin-right: -8px; background: none; color: var(--muted); }
+.tour-done { color: var(--good); font-weight: 650; }
