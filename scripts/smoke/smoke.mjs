@@ -211,6 +211,15 @@ try {
   console.log(`Screenshot next to the draft: ${shot ? 'yes' : 'no'}`);
   await click('English');
   if ((await run(`document.getElementById('post').value`)) === text) throw new Error('Switching to English did not change the draft');
+  // The panel is drawn behind the page, so it has to follow every change of height.
+  for (const tab of ['LinkedIn', 'Hinglish', 'English', 'X']) {
+    await click(tab);
+    await sleep(300);
+    await run(`chirp.send({ type: 'picture-cancel' })`);
+    await sleep(300);
+    const [page, panel] = await run(`[document.getElementById('bubble').offsetHeight, document.querySelector('.shape path').getBBox().height]`);
+    if (panel < page) throw new Error(`After a click on ${tab} the bubble is ${page} px high, but its panel only ${panel}`);
+  }
 
   // Undo something that was built, and the penguin asks about that instead.
   await click('Hinglish');

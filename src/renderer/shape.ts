@@ -16,18 +16,26 @@ export class Shape {
   readonly el = document.createElementNS(NS, 'svg');
   private readonly path = document.createElementNS(NS, 'path');
   private middle = 79;
+  private later = 0;
   private readonly radius = 18;
 
   constructor(private readonly host: HTMLElement) {
     this.el.classList.add('shape');
     this.el.setAttribute('aria-hidden', 'true');
     this.el.append(this.path);
-    new ResizeObserver(() => this.draw()).observe(host);
+    new ResizeObserver(() => this.trace()).observe(host);
   }
 
   reach(middle: number) { this.middle = middle; this.draw(); }
 
+  /** Now, and again once the page has settled: a bubble that shrinks and grows back within one frame never reaches the observer. */
   draw() {
+    this.trace();
+    cancelAnimationFrame(this.later);
+    this.later = requestAnimationFrame(() => this.trace());
+  }
+
+  private trace() {
     const { offsetWidth: w, offsetHeight: h } = this.host;
     if (w && h) this.path.setAttribute('d', outline(w, h, this.middle, this.radius));
   }
