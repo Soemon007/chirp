@@ -25,3 +25,5 @@ for (const f of ['settings.html', 'settings.css']) await cp(`src/settings/${f}`,
 await cp('src/studio/studio.html', 'dist/studio/studio.html');
 for (const f of ['desk.html', 'desk.css', 'tour.css']) await cp(`src/video/${f}`, `dist/video/${f}`);
 await cp('src/renderer', 'dist/renderer', { recursive: true, filter: (p) => !p.endsWith('.ts') });
+// Next to each page, because their security rules only allow files from there.
+for (const page of ['renderer', 'settings', 'video']) await cp('src/shared/theme.css', `dist/${page}/theme.css`);
