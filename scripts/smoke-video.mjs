@@ -166,13 +166,13 @@ try {
     if (streams) assert.deepEqual(streams.map((stream) => stream.codec_type), ['video']);
     if (process.env.CHIRP_HEY_RECORDING) {
       // The recording says “Hey Chirp, take a screenshot”, and a while later “Hey Chirp, record a clip”.
-      const count = (state, kind) => state.media.filter((asset) => asset.kind === kind).length;
-      const before = await action({ type: 'state' });
+      // The window never changes, and Chirp keeps the same picture only once, so start with an empty library.
+      for (const asset of (await action({ type: 'state' })).media) await action({ type: 'remove', id: asset.id });
       const listening = await action({ type: 'voice', enabled: true });
       assert.ok(listening.listening, listening.status);
-      for (const kind of ['still', 'clip']) {
-        await until(`the spoken command for a ${kind}`, async () => count(await action({ type: 'state' }), kind) > count(before, kind), 45_000);
-        console.log(`“Hey Chirp” saved a ${kind}.`);
+      for (const label of ['Screen still', 'Screen clip']) {
+        await until(`“Hey Chirp” to save a ${label}`, async () => (await action({ type: 'state' })).media.some((asset) => asset.label === label), 45_000);
+        console.log(`“Hey Chirp” saved a ${label}.`);
       }
       assert.equal((await action({ type: 'voice', enabled: false })).listening, false);
     }
