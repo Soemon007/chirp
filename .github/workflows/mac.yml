@@ -2,7 +2,7 @@ name: Mac
 
 on:
   push:
-    branches: [main]
+    branches: [main, submission]
   # Run by hand, it also adds the Mac app to the release named after the version in package.json.
   workflow_dispatch:
 
@@ -30,14 +30,14 @@ jobs:
           echo "CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp" >> "$GITHUB_ENV"
       - name: Capture a window with it, by hand and with “Hey Chirp”
         run: |
-          bash scripts/hey-test.sh "$PWD/hey.wav"
-          CHIRP_HEY_RECORDING="$PWD/hey.wav" node scripts/smoke-video.mjs --capture
+          bash scripts/smoke/hey-test.sh "$PWD/hey.wav"
+          CHIRP_HEY_RECORDING="$PWD/hey.wav" node scripts/smoke/smoke-video.mjs --capture
         timeout-minutes: 3
       - name: Make a video with it
-        run: node scripts/smoke-video.mjs --export
+        run: node scripts/smoke/smoke-video.mjs --export
         timeout-minutes: 3
       - name: Run it and commit something
-        run: node scripts/smoke.mjs
+        run: node scripts/smoke/smoke.mjs
         timeout-minutes: 4
       - uses: actions/upload-artifact@v4
         with:

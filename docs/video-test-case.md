@@ -38,14 +38,14 @@ The automated case runs both presets in separate temporary profiles, confirms th
 
 ```powershell
 $env:CHIRP_EXE = (Resolve-Path .\release\Chirp-win32-x64\Chirp.exe).Path
-node .\scripts\smoke-video.mjs "--fixture=$fixture" --live-director --export
+node .\scripts\smoke\smoke-video.mjs "--fixture=$fixture" --live-director --export
 ```
 
 To require verified conversational narration, add `--editorial`. To test the evidence-card opening, generate the separate Branchlog fixture with `npm run fixture:video -- --evidence-card` and run the following from the repository.
 
 ```powershell
 $branchlog = (Resolve-Path .\smoke\Chirp-Evidence-Card-Test).Path
-node .\scripts\smoke-video.mjs "--fixture=$branchlog" --evidence-card --live-director --editorial --preset=build_update --export
+node .\scripts\smoke\smoke-video.mjs "--fixture=$branchlog" --evidence-card --live-director --editorial --preset=build_update --export
 ```
 
 For adaptive pacing, generate the marked fixture with `npm run fixture:video -- smoke/Chirp-Adaptation-Test`. Run the packaged full-project case with `--adaptive --live-director --editorial --preset=full_project --export` and the new fixture path. It checks that ordinary beats keep moving, important beats slow down, and both outcomes and the benchmark callout match timestamps on the assembled narration.

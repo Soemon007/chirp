@@ -2,7 +2,7 @@ name: Windows
 
 on:
   push:
-    branches: [main]
+    branches: [main, submission]
   # Run by hand, it also publishes the installer as a release, named after the version in package.json.
   workflow_dispatch:
 
@@ -43,7 +43,7 @@ jobs:
       - run: npm ci
       - run: sudo apt-get install -y nsis
       - run: npm run package:win
-      - run: makensis -V2 -DVERSION=$(node -p "require('./package.json').version") scripts/installer.nsi
+      - run: makensis -V2 -DVERSION=$(node -p "require('./package.json').version") scripts/package/installer.nsi
       - uses: actions/upload-artifact@v4
         with:
           name: Chirp-Setup
@@ -68,9 +68,9 @@ jobs:
           foreach ($f in "$env:LOCALAPPDATA\Programs\Chirp\Chirp.exe", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Chirp.lnk") { if (!(Test-Path $f)) { throw "Missing: $f" } }
           "CHIRP_EXE=$env:LOCALAPPDATA\Programs\Chirp\Chirp.exe" >> $env:GITHUB_ENV
       - name: Run the installed app and commit something
-        run: node scripts/smoke.mjs
+        run: node scripts/smoke/smoke.mjs
       - name: Make a video with it
-        run: node scripts/smoke-video.mjs --export
+        run: node scripts/smoke/smoke-video.mjs --export
       - name: Remove it
         shell: pwsh
         run: |

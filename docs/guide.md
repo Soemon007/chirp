@@ -75,7 +75,7 @@ npm run fixture:video -- smoke/Chirp-Adaptive-Test
 npm run smoke:video -- --fixture=smoke/Chirp-Adaptive-Test --live-director --editorial --adaptive --export --preset=full_project
 ```
 
-Set `SARVAM_API_KEY` in the environment or in the repository’s `.env` file. The smoke test starts from a disposable fixture copy, generates the storyboard with live Sarvam 105B, checks the reveals, and prints the exported MP4 path. Set `CHIRP_EXE` to test a packaged executable. [Director test case](Chirp-Director-Test-Case.md)
+Set `SARVAM_API_KEY` in the environment or in the repository’s `.env` file. The smoke test starts from a disposable fixture copy, generates the storyboard with live Sarvam 105B, checks the reveals, and prints the exported MP4 path. Set `CHIRP_EXE` to test a packaged executable. [Director test case](video-test-case.md)
 
 The verified Tidepool export ran **17.45 seconds**, up from the **13.33-second Creator Cut**, using the same project evidence. The Windows build exported **1080×1920 H.264 video with AAC narration**, timed the **FAIL**, **PASS**, and **42 ms** reveals to speech, and held the ending for about **392 ms**.
 

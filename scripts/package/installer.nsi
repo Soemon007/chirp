@@ -1,5 +1,5 @@
 ; One file that installs Chirp for the current user, without asking for an administrator.
-; npm run package:win && makensis -DVERSION=0.2.0 scripts/installer.nsi
+; npm run package:win && makensis -DVERSION=0.2.0 scripts/package/installer.nsi
 Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -7,7 +7,7 @@ Unicode true
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\Chirp"
 
 Name "Chirp"
-OutFile "..\release\Chirp-Setup.exe"
+OutFile "..\..\release\Chirp-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Chirp"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -41,7 +41,7 @@ Section
   !insertmacro CloseChirp
   RMDir /r "$INSTDIR"
   SetOutPath "$INSTDIR"
-  File /r "..\release\Chirp-win32-x64\*.*"
+  File /r "..\..\release\Chirp-win32-x64\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\Chirp.lnk" "$INSTDIR\Chirp.exe"
   CreateShortCut "$DESKTOP\Chirp.lnk" "$INSTDIR\Chirp.exe"

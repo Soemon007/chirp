@@ -124,8 +124,12 @@ npm start
 | `src/settings` | The settings window |
 | `src/video` | Video Director, storyboard, narration pacing, media library, and test fixtures |
 | `src/studio` | Screen replay, narration assembly, and local MP4 rendering with WebCodecs and [Mediabunny](https://mediabunny.dev) |
+| `src/posts` | Post categories, evidence retrieval and checking |
+| `test` | Unit tests, in the same folders as `src` |
+| `scripts` | The build, with `package` for the installers and `smoke` for running the real app |
+| `docs` | [Guide](docs/guide.md), [privacy](docs/privacy.md), [video test case](docs/video-test-case.md) and pictures |
 
-`npm test` runs the tests. `npm run smoke` starts the real app in sample mode, takes the tour, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it after every push: on Windows from the code and with the installed app, and on a Mac with the installed app. `npm run package:win` and `scripts/installer.nsi` build the Windows installer, and `npm run package:mac` builds the Mac one. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
+`npm test` runs the tests. `npm run smoke` starts the real app in sample mode, takes the tour, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it after every push: on Windows from the code and with the installed app, and on a Mac with the installed app. `npm run package:win` and `scripts/package/installer.nsi` build the Windows installer, and `npm run package:mac` builds the Mac one. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
 
 ## Team
 

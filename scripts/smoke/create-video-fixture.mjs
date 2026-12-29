@@ -3,7 +3,7 @@ import { copyFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
 const sparse = process.argv.includes('--evidence-card');
 const output = resolve(process.argv.slice(2).find((arg) => !arg.startsWith('--')) ??
   join(root, 'smoke', sparse ? 'Chirp-Evidence-Card-Test' : 'Chirp-Director-Test'));
@@ -17,7 +17,7 @@ try {
   if (sparse) await buildEvidenceCardFixture(output);
   else {
     await buildVideoFixture(output);
-    await copyFile(join(root, 'docs', 'Chirp-Director-Test-Case.md'), join(output, 'TEST-CASE.md'));
+    await copyFile(join(root, 'docs', 'video-test-case.md'), join(output, 'TEST-CASE.md'));
   }
   console.log('Prepared Director inputs in ' + output);
 } catch (error) {

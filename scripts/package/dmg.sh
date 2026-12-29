@@ -2,7 +2,7 @@
 # Signs release/Chirp-darwin-arm64/Chirp.app for this computer only and puts it in release/Chirp-Mac.dmg.
 # It has no Developer ID, so macOS asks the person to confirm it the first time.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 app=release/Chirp-darwin-arm64/Chirp.app
 # "Hey Chirp". macOS wants to know why a program listens, and reads that from inside it.
 cat > release/hey-chirp.plist <<'PLIST'
@@ -15,7 +15,7 @@ cat > release/hey-chirp.plist <<'PLIST'
 <key>NSSpeechRecognitionUsageDescription</key><string>Chirp listens for “Hey Chirp”. Your speech stays on this Mac.</string>
 </dict></plist>
 PLIST
-swiftc -O -swift-version 5 -target arm64-apple-macos13.0 scripts/hey-chirp.swift -o "$app/Contents/Resources/hey-chirp" \
+swiftc -O -swift-version 5 -target arm64-apple-macos13.0 scripts/package/hey-chirp.swift -o "$app/Contents/Resources/hey-chirp" \
   -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker release/hey-chirp.plist
 codesign --force --sign - --identifier dev.chirp.app.hey "$app/Contents/Resources/hey-chirp"
 codesign --force --deep --sign - "$app"
