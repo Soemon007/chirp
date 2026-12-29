@@ -13,6 +13,7 @@
     "fixture:video": "node scripts/create-video-fixture.mjs",
     "preview": "npm run build && electron . --preview",
     "package:mac-preview": "npm run build && node scripts/package.mjs preview",
+    "package:mac": "npm run build && node scripts/package.mjs mac && bash scripts/dmg.sh",
     "package:win": "npm run build && node scripts/package.mjs win",
     "chirp": "npm run build && node dist/cli.js",
     "smoke": "npm run build && node scripts/smoke.mjs",

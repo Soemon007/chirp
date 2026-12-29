@@ -52,6 +52,8 @@ const forcedMock = preview || process.argv.includes('--mock');
 const noCooldown = process.argv.includes('--no-cooldown');
 const KEY_PAGE = 'https://dashboard.sarvam.ai';
 const mac = process.platform === 'darwin';
+// An app started from Finder doesn't get the shell's PATH, which is where Homebrew's Git is.
+if (mac && app.isPackaged) process.env.PATH = [process.env.PATH, '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':');
 /** Past this many, only the user adds clips. */
 const MANY_CLIPS = 60;
 
