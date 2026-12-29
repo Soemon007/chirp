@@ -1,79 +1,48 @@
 /**
- * Chirp's look, shared by the bubble, the settings and the Video studio.
- * The neutrals and the blue come from the penguin's own feathers. Orange belongs to the folder, red to recording and errors.
+ * Chirp's look, shared by the bubble, the settings and the Video studio: charcoal panels, outlined cards and one blue.
+ * Orange belongs to the folder, red to recording and errors, green to what is ready.
  * Use these names instead of new colours, so that every window changes together.
- * Chirp always stays light: main.ts sets that, so the dark values below go unused.
+ * Chirp always looks like this, whatever the computer is set to: main.ts sees to that.
  */
 :root {
-  color-scheme: light dark;
-  --ink: #171b2b;            /* text */
-  --muted: #59607a;          /* secondary text */
-  --sheet: #ffffff;          /* the surface that content sits on */
-  --ground: #f3f4f8;         /* behind the surfaces */
-  --raised: #eceef4;         /* fills: quiet buttons, chips, tracks */
-  --raised-hover: #e1e4ed;
-  --line: #dfe2ea;           /* hairlines between things */
-  --edge: #858ca3;           /* outlines of things you can fill in */
-  --accent: #3a4da3;         /* the main action, and what is on or selected */
-  --accent-hover: #2f4090;
+  --ink: #f2f2f4;            /* text */
+  --muted: #a9a9af;          /* secondary text */
+  --sheet: #2a2a2b;          /* cards, and what floats above them */
+  --ground: #1f1f20;         /* behind the cards */
+  --side: #262627;           /* the settings' sidebar */
+  --well: rgb(0 0 0 / 0.24); /* things you type in */
+  --raised: rgb(255 255 255 / 0.09);        /* fills: quiet buttons, chips, tracks */
+  --raised-hover: rgb(255 255 255 / 0.15);
+  --line: rgb(255 255 255 / 0.11);          /* outlines of cards, and hairlines inside them */
+  --edge: #7b7b82;           /* outlines of things you can fill in */
+  --accent: #2a70e8;         /* the main action, and what is on or selected */
+  --accent-hover: #3d7eee;
+  --accent-ink: #6ba3ff;     /* the same blue for text and icons */
   --on-accent: #ffffff;
-  --accent-wash: #e9ecf8;
-  --danger: #b3261e;
-  --danger-wash: #fcebe9;
-  --good: #1f7a4d;
-  --good-wash: #e4f4ec;
+  --accent-wash: rgb(64 132 255 / 0.2);
+  --danger: #ff8a80;
+  --danger-wash: rgb(255 92 80 / 0.17);
+  --good: #4ade80;
+  --good-wash: rgb(74 222 128 / 0.14);
   --folder: #cf4a20;
-  --shadow: rgb(23 27 43 / 0.16);
-  --focus: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent);
+  --shadow: rgb(0 0 0 / 0.4);
+  --frost: #232324;          /* title bars that content slides under */
+  --frost-ground: var(--ground);
+  --blur: none;
+  --focus: 0 0 0 2px var(--ground), 0 0 0 4px var(--accent-ink);
   --radius: 8px;
-  --radius-large: 12px;
+  --radius-large: 13px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --sans: -apple-system, "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #eef0f7;
-    --muted: #a3aac2;
-    --sheet: #1f2333;
-    --ground: #171a27;
-    --raised: #2b3044;
-    --raised-hover: #363c54;
-    --line: #30364b;
-    --edge: #737b98;
-    --accent: #a3b2f7;
-    --accent-hover: #b9c5fa;
-    --on-accent: #151a30;
-    --accent-wash: #2c3454;
-    --danger: #ff9c92;
-    --danger-wash: #46262a;
-    --good: #7fd6a8;
-    --good-wash: #1f3d33;
-    --shadow: rgb(0 0 0 / 0.42);
-  }
-}
-/* On a Mac: the system's own greys, blue and corners, and its frosted glass where a window lets it through. */
-:root[data-mac] {
-  --ink: #1d1d1f;
-  --muted: #66666b;
-  --ground: #f5f5f7;
-  --raised: rgb(0 0 0 / 0.06);
-  --raised-hover: rgb(0 0 0 / 0.1);
-  --line: rgb(0 0 0 / 0.1);
-  --edge: #8a8a8f;
-  --accent: #0068d6;
-  --accent-hover: #005bbd;
-  --accent-wash: #e6f0fc;
-  --shadow: rgb(0 0 0 / 0.18);
-  --radius: 8px;
-  --radius-large: 12px;
-  --frost: rgb(255 255 255 / 0.76);
-  --frost-ground: rgb(245 245 247 / 0.76);
-  --blur: saturate(1.8) blur(20px);
-}
+/* Not on :root, because the browser would then paint the clear parts of a window dark too. */
+body { color-scheme: dark; }
+/* A Mac frosts what a window lets through. */
+:root[data-mac] { --side: transparent; --frost: rgb(35 35 36 / 0.78); --frost-ground: rgb(31 31 32 / 0.78); --blur: saturate(1.8) blur(20px); }
 :root[data-mac] :is(button, input, select, textarea, a, summary, .tour-card) { -webkit-app-region: no-drag; }
-@media (prefers-reduced-transparency: reduce) { :root[data-mac] { --frost: #fff; --frost-ground: #f5f5f7; --blur: none; } }
+@media (prefers-reduced-transparency: reduce) { :root[data-mac] { --side: #262627; --frost: #232324; --frost-ground: var(--ground); --blur: none; } }
 /* "Stronger contrast" in the settings. */
-:root[data-contrast] { --frost: #fff; --frost-ground: #f5f5f7; --blur: none; --ink: #000; --muted: #20242f; --line: #6b7080; --edge: #000; --accent: #24368a; --accent-hover: #17256b; --danger: #8f1510; }
-@media (prefers-color-scheme: dark) {
-  :root[data-contrast] { --ink: #fff; --muted: #e3e6f1; --sheet: #0d0f17; --ground: #000; --line: #8d94ab; --edge: #fff; --accent: #c6d0ff; --accent-hover: #dde3ff; --danger: #ffc0ba; }
+:root[data-contrast] {
+  --ink: #fff; --muted: #e2e2e6; --sheet: #111112; --ground: #000; --side: #000; --well: #000; --line: #8c8c92; --edge: #fff;
+  --accent: #1f5fd0; --accent-hover: #2a70e8; --accent-ink: #a9c9ff; --danger: #ffc0ba; --frost: #000; --frost-ground: #000; --blur: none; --pane: #000;
 }

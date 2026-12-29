@@ -799,7 +799,7 @@ if (demo && !process.argv.some((arg) => arg === '--user-data-dir' || arg.startsW
 }
 
 // Chirp looks the same day and night.
-nativeTheme.themeSource = 'light';
+nativeTheme.themeSource = 'dark';
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

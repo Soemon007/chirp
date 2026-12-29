@@ -3,7 +3,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const TAIL = { half: 13, drop: 11 };
 
 /** `reach`: how far the penguin's middle is from the right-hand edge. */
-export function outline(w: number, h: number, reach = 79, radius = 14): string {
+export function outline(w: number, h: number, reach = 79, radius = 18): string {
   const r = Math.min(radius, w / 2, h / 2);
   const x = Math.max(r + TAIL.half, Math.min(w - r - TAIL.half, w - reach));
   const n = (v: number) => v.toFixed(1);
@@ -16,7 +16,7 @@ export class Shape {
   readonly el = document.createElementNS(NS, 'svg');
   private readonly path = document.createElementNS(NS, 'path');
   private middle = 79;
-  radius = 14;
+  private readonly radius = 18;
 
   constructor(private readonly host: HTMLElement) {
     this.el.classList.add('shape');

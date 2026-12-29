@@ -17,6 +17,12 @@ let region: CaptureRegion = { crop: { ...wholeFrame }, mask: null };
 let last: DeskState;
 let signature = '';
 
+function title(picture: IconName, text: string) {
+  const node = el('h2');
+  node.append(icon(picture), text);
+  return node;
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') {
   const node = document.createElement(tag);
   node.className = className;
@@ -122,7 +128,7 @@ function percentInputs(label: string, rect: Region, updated: () => void) {
 
 function capture(s: DeskState) {
   const section = anchor(el('section'), 'capture');
-  section.append(el('h2', 'Screen capture'));
+  section.append(title('camera', 'Screen capture'));
   if (s.sample) {
     section.append(el('p', 'This is a sample project. Open a real project to capture a window.', 'muted'));
     return section;
@@ -194,7 +200,7 @@ function libraryItem(s: DeskState, item: DeskMedia) {
 
 function media(s: DeskState) {
   const section = anchor(el('section'), 'media');
-  section.append(bar(el('h2', 'Project media'), button('Import', { type: 'import' }, s.busy)));
+  section.append(bar(title('film', 'Project media'), button('Import', { type: 'import' }, s.busy)));
   if (s.cloud) section.append(
     checkbox('Allow sending approved keyframes to Sarvam', s.visualEnabled, (enabled) => void send({ type: 'visual', enabled })),
     el('small', 'Review the asset and check the frame for private content before analyzing it.'));
@@ -271,8 +277,8 @@ function beatCard(s: DeskState, beat: VideoBeat, index: number) {
 
 function storyboard(s: DeskState) {
   const section = anchor(el('section'), 'storyboard');
-  section.append(s.plan ? bar(el('h2', 'Storyboard'),
-    anchor(row(button('Preview video', { type: 'preview' }, s.busy, true), button('Export MP4', { type: 'export' }, s.busy || !s.preview)), 'finish')) : el('h2', 'Storyboard'));
+  section.append(s.plan ? bar(title('post', 'Storyboard'),
+    anchor(row(button('Preview video', { type: 'preview' }, s.busy, true), button('Export MP4', { type: 'export' }, s.busy || !s.preview)), 'finish')) : title('post', 'Storyboard'));
   const presets: [string, string][] = [['full_project', 'Full Project'], ['build_update', 'Build Update']];
   if (s.sample) section.append(row(...presets.map(([preset, label]) => button(label + ' sample', { type: 'sample', preset: preset as Preset }, s.busy))));
   if (!s.story) {
