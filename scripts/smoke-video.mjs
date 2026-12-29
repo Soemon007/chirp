@@ -43,7 +43,7 @@ if (liveCapture) {
   await writeFile(join(repo, 'README.md'), '# Chirp synthetic capture test\n');
   await writeFile(join(profile, 'settings.json'), JSON.stringify({ folder: repo, sample: true, toured: true, replay: false }));
   await writeFile(join(fixtureDir, 'package.json'), JSON.stringify({ name: 'chirp-capture-fixture', main: 'fixture.cjs' }));
-  const page = '<!doctype html><title>' + fixtureTitle + '</title><body style="background:#fbf19b;color:#15222a;font:28px sans-serif"><h1>Chirp test fixture</h1><p>Local window capture only</p></body>';
+  const page = '<!doctype html><title>' + fixtureTitle + '</title><body style="background:#fbf19b;color:#15222a;font:28px sans-serif"><h1>Chirp test fixture</h1><p>Local window capture only</p><p id="clock"></p><script>setInterval(() => { clock.textContent = Date.now(); }, 500)</script></body>';
   await writeFile(join(fixtureDir, 'fixture.cjs'), `
     const {app,BrowserWindow}=require('electron');
     app.whenReady().then(() => {
@@ -166,7 +166,6 @@ try {
     if (streams) assert.deepEqual(streams.map((stream) => stream.codec_type), ['video']);
     if (process.env.CHIRP_HEY_RECORDING) {
       // The recording says “Hey Chirp, take a screenshot”, and a while later “Hey Chirp, record a clip”.
-      // The window never changes, and Chirp keeps the same picture only once, so start with an empty library.
       for (const asset of (await action({ type: 'state' })).media) await action({ type: 'remove', id: asset.id });
       const listening = await action({ type: 'voice', enabled: true });
       assert.ok(listening.listening, listening.status);
