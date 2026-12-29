@@ -1,7 +1,7 @@
 import { BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Look, NestView, UiState } from '../shared/ipc';
+import type { Look, NestView, UiState, Utterance } from '../shared/ipc';
 
 const mac = process.platform === 'darwin';
 const WIDTH = 440;
@@ -155,6 +155,8 @@ export class PerchWindow {
     this.win.webContents.send('chirp:nest', this.nestView);
     this.win.webContents.send('chirp:state', this.state);
   }
+
+  say(u: Utterance) { this.win.webContents.send('chirp:say', u); }
 
   /** Hands the keyboard to the bubble. Only in response to the user. */
   focus() {

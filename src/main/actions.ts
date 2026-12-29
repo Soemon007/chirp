@@ -79,6 +79,7 @@ export function parseAction(raw: unknown): UiAction | null {
     case 'sample-mode':
     case 'get-key':
     case 'open-settings':
+    case 'mute':
     case 'hear-again':
     case 'typing':
     case 'write-post':

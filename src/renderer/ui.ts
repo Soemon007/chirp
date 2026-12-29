@@ -1,5 +1,5 @@
-import { clipUrl, type NestView, type UiState } from '../shared/ipc';
-import type { Clip, DiaryEntry, Language, Platform, PostText } from '../shared/types';
+import { clipUrl, standInFor, type NestView, type StandInVoice, type UiState } from '../shared/ipc';
+import type { Clip, DiaryEntry, Language, Platform, PostText, Speech } from '../shared/types';
 import { DEFAULTS, keysLabel } from '../shared/prefs';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
@@ -21,6 +21,7 @@ const bird = new Bird(document.getElementById('bird')!);
 const shape = new Shape(bubble);
 const perch = document.getElementById('perch')!;
 const dot = document.getElementById('dot') as HTMLButtonElement;
+const mute = document.getElementById('mute') as HTMLButtonElement;
 const chirp = window.chirp;
 let nest: NestView = { name: null, nap: false, sink: 0, replay: 'off', look: DEFAULTS, pose: false };
 
@@ -625,7 +626,19 @@ function contents(s: Exclude<UiState, { view: 'hidden' }>, before: UiState['view
   }
 }
 
+/** The only way it speaks: never while muted, and never into the user's own recording. */
+function speak(line: string, speech: Speech | null, standIn?: StandInVoice) {
+  if (reply?.recorder || reply?.starting) return;
+  if (nest.look.voice && speech) void bird.say(speech, line.length);
+  else if (nest.look.voice && standIn) bird.standIn(standIn.text, standIn.lang, line);
+  else void bird.say(null, line.length);
+}
+
+let toldStop = -1;
+
 function render(s: UiState) {
+  // The same nudge comes again when a setting changes. It has been said already.
+  if (s.view === 'nudge' && shown.view === 'nudge' && s.line === shown.line) { shape.draw(); return hitTest(); }
   const before = current;
   const newFolder = s.view === 'setup' && !!s.folder && waiting;
   current = s.view;
@@ -645,7 +658,9 @@ function render(s: UiState) {
   if (s.view === 'nudge') bubble.dataset.level = String(s.level);
   else if (s.view !== 'hidden') delete bubble.dataset.level;
   if (s.view !== 'ask') { stopListening(); reply = null; lastAsk = null; }
-  if (s.view !== 'nudge' && !(s.view === 'ask' && s.phase === 'question' && reply?.id === s.id)) bird.hush();
+  if (s.view !== 'tour') toldStop = -1;
+  const sameStop = s.view === 'tour' && toldStop === stop;
+  if (s.view !== 'nudge' && !sameStop && !(s.view === 'saved' && before === 'saved') && !(s.view === 'ask' && s.phase === 'question' && reply?.id === s.id)) bird.hush();
 
   if (s.view === 'hidden') {
     // The bubble keeps its content while it shrinks away.
@@ -654,7 +669,8 @@ function render(s: UiState) {
     hitTest();
     return;
   }
-  const newQuestion = s.view === 'ask' && s.id !== reply?.id && !s.logged;
+  // For a question the user asked for, the voice follows when it is ready.
+  const newQuestion = s.view === 'ask' && s.id !== reply?.id && (!s.logged || !!s.standIn);
   afterMount = null;
   const kids = contents(s, before).filter((k): k is Node | string => !!k);
   const page = h('div', { class: 'page' }, ...kids);
@@ -669,12 +685,11 @@ function render(s: UiState) {
   else restart(bubble, 'changing');
   (afterMount as (() => void) | null)?.();
   if (s.view === 'ask') bird.mood(reply?.recorder ? 'listening' : s.phase === 'hearing' ? 'thinking' : 'idle');
-  if (at?.talks) void bird.say(null, 40);
-  if (s.view === 'nudge' || newQuestion) {
-    if (!nest.look.voice) void bird.say(null, s.line.length);
-    else if (s.standIn) bird.standIn(s.standIn.text, s.standIn.lang, s.line.length);
-    else void bird.say(s.speech, s.line.length);
+  if (at && !sameStop) {
+    toldStop = stop;
+    if (at.talks) speak(at.talks.text, null, standInFor(at.talks.spoken, 'hinglish'));
   }
+  if (s.view === 'nudge' || newQuestion) speak(s.line, s.speech, s.standIn);
   hitTest();
 }
 
@@ -757,6 +772,19 @@ addEventListener('drop', (e) => {
 dot.addEventListener('mousedown', (e) => e.stopPropagation());
 dot.onclick = () => chirp.send({ type: 'replay-pause' });
 
+mute.addEventListener('mousedown', (e) => e.stopPropagation());
+mute.onclick = () => chirp.send({ type: 'mute' });
+const SPEAKER = '<svg viewBox="0 0 20 20" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.800h2.800L10 4.300v11.400L5.800 12.200H3Z" fill="currentColor"/>';
+const MUTE_ICON = { on: `${SPEAKER}<path d="M12.800 7.600a3.400 3.400 0 0 1 0 4.800M15 5.400a6.500 6.500 0 0 1 0 9.200"/></svg>`, off: `${SPEAKER}<path d="M13 8l4 4M17 8l-4 4"/></svg>` };
+function showMute(voice: boolean) {
+  if (mute.dataset.voice === String(voice)) return;
+  mute.dataset.voice = String(voice);
+  mute.innerHTML = voice ? MUTE_ICON.on : MUTE_ICON.off;
+  mute.title = voice ? 'Mute the penguin' : 'Unmute the penguin';
+  mute.setAttribute('aria-label', mute.title);
+  if (!voice) bird.hush();
+}
+
 /** The settings that are only a matter of looks and sound. */
 function follow(look: NestView['look']) {
   const root = document.documentElement;
@@ -767,6 +795,7 @@ function follow(look: NestView['look']) {
   root.toggleAttribute('data-contrast', look.contrast);
   bird.calm = look.calm;
   bird.volume = look.volume;
+  showMute(look.voice);
   shape.reach(79 * (look.size / look.text));
 }
 
@@ -787,6 +816,10 @@ chirp.onNest((n) => {
   dot.setAttribute('aria-label', dot.title);
   document.documentElement.style.setProperty('--sink', `${n.sink / n.look.size}px`);
   if (current === 'hidden' || before.replay !== n.replay || before.name !== n.name) showNest();
+});
+chirp.onSay((u) => {
+  // Typing means the question has been read.
+  if (nest.look.voice && !reply?.typing && (current === 'ask' || current === 'saved')) speak(u.line, u.speech, u.standIn);
 });
 chirp.onState(render);
 chirp.ready();

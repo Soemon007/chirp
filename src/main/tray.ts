@@ -16,6 +16,7 @@ export interface TrayActions {
   openDiary(): void;
   pickFolder(): void;
   openSettings(): void;
+  toggleMute(): void;
   tour(): void;
   togglePause(): void;
   toggleReplay(): void;
@@ -33,7 +34,8 @@ const telling = (prefs: Prefs, actions: TrayActions) => [
   { label: 'Write a post now', click: actions.writePost },
 ];
 
-const helping = (actions: TrayActions) => [
+const helping = (prefs: Prefs, actions: TrayActions) => [
+  { label: 'Mute the penguin', type: 'checkbox' as const, checked: !prefs.voice, click: actions.toggleMute },
   { label: 'Settings…', accelerator: 'CommandOrControl+,', registerAccelerator: false, click: actions.openSettings },
   { label: 'Take the tour', click: actions.tour },
   { type: 'separator' as const },
@@ -79,7 +81,7 @@ export class ChirpTray {
       { label: 'Start over', click: actions.startOver },
       { type: 'separator' },
       ...filming(prefs, actions),
-      ...helping(actions),
+      ...helping(prefs, actions),
     ]);
     if (process.platform !== 'darwin') this.tray.setContextMenu(this.menu);
   }
@@ -102,7 +104,7 @@ export class ChirpTray {
       ...filming(prefs, actions),
       ...(this.captured.on ? [{ label: 'Stop approved-window capture', click: actions.stopVideoCapture }] : []),
       { label: 'Change folder…', click: actions.pickFolder },
-      ...helping(actions),
+      ...helping(prefs, actions),
     ]);
     if (process.platform !== 'darwin') this.tray.setContextMenu(this.menu);
   }
