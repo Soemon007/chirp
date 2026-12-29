@@ -13,6 +13,7 @@
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --demo",
     "fixture:video": "node scripts/smoke/create-video-fixture.mjs",
+    "judge": "npm run build && electron . --judge",
     "preview": "npm run build && electron . --preview",
     "package:mac-preview": "npm run build && node scripts/package/package.mjs preview",
     "package:mac": "npm run build && node scripts/package/package.mjs mac && bash scripts/package/dmg.sh",

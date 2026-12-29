@@ -19,7 +19,7 @@ const SINK = 22;
 /** Long enough for the penguin to duck back down before the window goes away. */
 const EXIT_MS = 420;
 /** Views with something to type in, or that the user has already clicked into. */
-const FOCUSABLE = new Set<UiState['view']>(['welcome', 'tour', 'setup', 'post-scope', 'drafting', 'draft', 'diary']);
+const FOCUSABLE = new Set<UiState['view']>(['welcome', 'tour', 'demo', 'demo-stage', 'setup', 'post-scope', 'drafting', 'draft', 'diary']);
 const wantsKeyboard = (s: UiState) => FOCUSABLE.has(s.view) || (s.view === 'ask' && (s.logged || s.phase !== 'question'));
 
 /** The frosted window has the system's own corners, which are tighter than the bubble's. This much smaller, it stays inside them. */
@@ -41,7 +41,7 @@ export class PerchWindow {
 
   /** `spot` is where the penguin stands, from 0 (left) to 1 (right); null until the user has moved it. */
   constructor(private spot: number | null, private readonly dock: number, private readonly onMoved: (spot: number) => void, look: Look) {
-    this.nestView = { name: null, nap: false, sink: 0, replay: 'off', look, pose: false, glass: mac };
+    this.nestView = { name: null, nap: false, sink: 0, replay: 'off', look, pose: false, glass: mac, demo: null };
     this.glass = mac ? new BrowserWindow({
       width: 1, height: 1, minWidth: 1, minHeight: 1, show: false, frame: false, hasShadow: false, opacity: 0,
       vibrancy: 'popover', visualEffectState: 'active', backgroundColor: '#00000000',
@@ -136,8 +136,8 @@ export class PerchWindow {
   private birdX(width: number) { return width - MARGIN - BIRD_MIDDLE * this.nestView.look.size; }
 
   /** The folder the penguin lives in, and whether it stays there between nudges. */
-  nest(name: string | null, nap: boolean) {
-    this.nestView = { ...this.nestView, name, nap };
+  nest(name: string | null, nap: boolean, demo: string | null = null) {
+    this.nestView = { ...this.nestView, name, nap, demo };
     if (this.resting && !this.win.isVisible()) this.appear();
     if (!this.resting && this.state.view === 'hidden') this.disappear();
     this.sync();

@@ -1,3 +1,4 @@
+import type { DemoStage, DemoStageId, DemoView } from './demo';
 import type { Prefs } from './prefs';
 import type { GroundedDraft, PostOptions, PostRequest } from '../posts/types';
 import type { Clip, CommitInfo, DiaryEntry, Drafts, Language, Platform, Speech } from './types';
@@ -28,6 +29,8 @@ export interface NestView {
   pose: boolean;
   /** A frosted window follows the bubble, so the bubble's own card lets a little of it through. */
   glass: boolean;
+  /** Where the visitor is in the demo, or null outside it. */
+  demo: string | null;
 }
 /** Where the bubble is inside its window, in pixels. */
 export interface GlassRect { x: number; y: number; width: number; height: number; opacity: number }
@@ -41,12 +44,15 @@ export type UiState =
   /** The very first time: does the user want the tour? */
   | { view: 'welcome' }
   | { view: 'tour' }
+  /** The demo: pick a day of the made-up project, then see it before Chirp wakes up. */
+  | ({ view: 'demo' } & DemoView)
+  | { view: 'demo-stage'; stage: DemoStage }
   | { view: 'setup'; hasKey: boolean; folder: string | null; /** Preview: any folder will do, and it is never opened. */ pretend?: boolean; error?: string; /** The replay is off and could be on. */ offerReplay?: boolean; /** There is a folder already, but the user wants another. */ change?: boolean; /** Running without a key, on purpose. */ sample?: boolean }
   | { view: 'nudge'; line: string; speech: Speech | null; standIn?: StandInVoice; level: 0 | 1 | 2 | 3; mock: boolean }
   /** One question. `id` tells a new question from more news about the same one, so that half an answer isn't lost. */
   | { view: 'ask'; id: number; line: string; speech: Speech | null; standIn?: StandInVoice; evidence: string; mock: boolean;
       /** The user came to tell something, instead of being asked. */ logged: boolean;
-      phase: 'question' | 'hearing' | 'heard'; heard?: string; problem?: string; canRetry?: boolean; pretend?: boolean; waiting: number; /** What the screen showed just before. */ clip: Clip | null }
+      phase: 'question' | 'hearing' | 'heard'; heard?: string; problem?: string; canRetry?: boolean; pretend?: boolean; /** The demo: it has an answer ready, and nothing listens. */ sample?: boolean; waiting: number; /** What the screen showed just before. */ clip: Clip | null }
   | { view: 'saved'; line: string; waiting: number }
   | { view: 'diary'; entries: DiaryEntry[]; waiting: number; /** How many entries have one. */ clips: number }
   /** The short is being cut. */
@@ -100,6 +106,12 @@ export type UiAction =
   | { type: 'clip-show'; file: string }
   | { type: 'clip-drag'; file: string }
   | { type: 'make-short' }
+  /** Starts the demo, or goes back to its list of days. */
+  | { type: 'demo'; language?: Language }
+  | { type: 'demo-stage'; id: DemoStageId }
+  | { type: 'demo-play' }
+  | { type: 'demo-end' }
+  | { type: 'answer-sample' }
   | { type: 'tour-start' }
   | { type: 'tour-end' }
   /** Carry on without a key. */

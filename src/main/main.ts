@@ -17,7 +17,7 @@ import { DemoPostClient, demoProject, seedDemoPosts } from '../posts/demo';
 import { standInFor, type Look } from '../shared/ipc';
 import { cleanPrefs, keysLabel, PACE, type Prefs } from '../shared/prefs';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
-import type { Brain, Clip, Line, Moment, Speech } from '../shared/types';
+import type { Brain, Clip, Language, Line, Moment, Speech } from '../shared/types';
 import { collectContext, gitAvailable, isRepo } from '../watch/git';
 import { Nudger } from '../watch/nudger';
 import { parseAction, parseDrag, parseRect } from './actions';
@@ -29,6 +29,7 @@ import { MemoryDiary } from './memory-diary';
 import { readDockWidth } from './dock';
 import { Settings, type KeyVault } from './settings';
 import { SettingsWindow } from './settings-window';
+import { DEMO_PROJECT, JudgeDemo } from './judge';
 import { ChirpTray } from './tray';
 import { Camera } from './picture';
 import { isSample, Preview } from './preview';
@@ -107,6 +108,10 @@ async function start() {
   const folder = () => (preview ? pretendFolder : settings.folder);
   const setup = () => ({ hasKey: mock() || !!apiKey(), ...(mock() && !forcedMock ? { sample: true } : {}), folder: folder(), ...(preview ? { pretend: true } : {}), ...(settings.replay ? {} : { offerReplay: true }) });
   const isSetUp = () => { const s = setup(); return s.hasKey && !!s.folder; };
+
+  /** The demo with the made-up project, while it is open. It covers the real project without touching it. */
+  let judge: JudgeDemo | null = null;
+  const language = () => judge?.language ?? settings.language;
 
   const show = preview ? new Preview({
     language: () => settings.language,
@@ -200,7 +205,7 @@ async function start() {
     const projectFolder = folder();
     const generation = watchGeneration;
     const asked = { ...q, clip: q.clip ?? (await candid(q.moment)) };
-    if (projectFolder !== folder() || generation !== watchGeneration) {
+    if (judge || projectFolder !== folder() || generation !== watchGeneration) {
       if (asked.clip) binClip(asked.clip);
       return;
     }
@@ -210,6 +215,7 @@ async function start() {
   /** From the shortcut: something just happened. */
   let saving = false;
   async function saveClip() {
+    endDemo();
     if (!folder()) return controller.showSetup();
     if (!settings.replay) return controller.showReplay('offer');
     if (!Studio.allowed()) return controller.showReplay('blocked');
@@ -256,7 +262,8 @@ async function start() {
 
   const settle = () => {
     const f = folder();
-    perch.nest(f && (basename(f) || f), settings.nap);
+    if (judge) perch.nest(DEMO_PROJECT, true, judge.label);
+    else perch.nest(f && (basename(f) || f), settings.nap);
     void badge.on(settings.paused ? null : f);
     watchScreen();
   };
@@ -268,6 +275,7 @@ async function start() {
   const controller = new Controller({
     openVideo: (source) => video.open(source),
     posts: () => {
+      if (judge) return null;
       if (demoPosts) return demoPosts;
       const project = memoryProject;
       const store = memoryStore;
@@ -278,10 +286,10 @@ async function start() {
     },
     push: (s) => {
       perch.push(s);
-      if (s.view === 'saved') void aloud(savedLine(s.waiting, settings.language));
+      if (s.view === 'saved') void aloud(savedLine(s.waiting, language()));
       if (s.view === 'hidden' && isSetUp()) show?.dismissed();
     },
-    brain,
+    brain: () => judge?.brain ?? brain(),
     redact: redactContext,
     friendly,
     isKeyProblem: (e) => e instanceof SarvamError && (e.status === 401 || e.status === 403),
@@ -296,18 +304,21 @@ async function start() {
     copyPicture: (p) => camera.copy(p),
     listWindows: () => camera.windows(),
     takeWindow: (id) => camera.window(id),
-    language: () => settings.language,
-    diary: () => diary,
+    language,
+    diary: () => judge?.diary ?? diary,
+    home: () => demoHome(),
+    patient: () => judge !== null,
     recentWork: async () => {
+      if (judge) return judge.recentWork();
       if (show) return show.recentWork();
       const path = settings.folder!;
       const since = settings.storeFor(path).get().lastPostHash;
       const ctx = await collectContext(path, { trigger: 'forced', since });
       return ctx.commits.length ? ctx : collectContext(path, { trigger: 'forced' });
     },
-    postPicture: () => (show ? samplePicture() : null),
+    postPicture: () => (show || judge ? samplePicture() : null),
     names: (m) => [basename(folder() ?? ''), ...('file' in m ? [basename(m.file)] : [])],
-    posted: () => { show?.posted(); void nudger?.posted(); },
+    posted: () => { if (judge) return; show?.posted(); void nudger?.posted(); },
     forceNudge: async () => {
       if (!nudger) return;
       lastProblem = null;
@@ -319,21 +330,22 @@ async function start() {
 
   const tray = new ChirpTray({
     summon: () => summon(),
-    nudge: () => (show ? show.next() : void controller.force()),
-    writePost: () => (isSetUp() ? void controller.writePost() : controller.showSetup()),
+    nudge: () => (judge ? controller.hide() : show ? show.next() : void controller.force()),
+    writePost: () => (judge || isSetUp() ? void controller.writePost() : controller.showSetup()),
     openDiary: () => controller.showDiary(),
-    pickFolder: () => controller.showSetup(undefined, true),
+    pickFolder: () => { endDemo(); controller.showSetup(undefined, true); },
     openSettings: () => settingsWindow.open(),
     toggleMute: () => toggleMute(),
-    tour: () => controller.showTour('tour'),
+    tour: () => { endDemo(); controller.showTour('tour'); },
+    demo: () => startDemo(),
     togglePause: () => { settings.paused = !settings.paused; settle(); watch(); },
     toggleReplay: () => void turnReplay(!settings.replay),
     saveClip: () => { if (!video.pinIfCapturing()) void saveClip(); },
-    makeShort: () => void controller.makeShort(),
+    makeShort: () => { endDemo(); void controller.makeShort(); },
     videoDesk: () => { void video.open().catch((error) => controller.showError(new Plain(friendly(error)))); },
     stopVideoCapture: () => video.pause(),
     openClips: () => openClips(),
-    startOver: () => { show?.stop(); pretendFolder = null; diary = new Diary(); settle(); controller.showTour('welcome'); },
+    startOver: () => { endDemo(); show?.stop(); pretendFolder = null; diary = new Diary(); settle(); controller.showTour('welcome'); },
   });
   const updateTray = () => {
     if (show) tray.preview(settings.prefs);
@@ -368,8 +380,8 @@ async function start() {
         restartMemory();
         return;
       }
-      case 'folder': return controller.showSetup(undefined, true);
-      case 'tour': settingsWindow.close(); return controller.showTour('tour');
+      case 'folder': endDemo(); return controller.showSetup(undefined, true);
+      case 'tour': settingsWindow.close(); endDemo(); return controller.showTour('tour');
       case 'clips': return openClips();
       case 'video-studio': return void video.open().catch((error) => controller.showError(new Plain(friendly(error))));
       case 'get-key': return void shell.openExternal(KEY_PAGE);
@@ -515,7 +527,7 @@ async function start() {
 
   async function presentMemoryQuestion(q: MemoryQuestion, store: MemoryStore, project: NonNullable<typeof memoryProject>,
     worker: MemoryWorker, client: SarvamClient, signal: AbortSignal) {
-    if (worker !== memoryWorker || !controller.canInterrupt) return;
+    if (judge || worker !== memoryWorker || !controller.canInterrupt) return;
     const timing = settings.storeFor(project.folder);
     const previous = timing.get();
     const at = Date.now();
@@ -525,7 +537,7 @@ async function start() {
     const speech = settings.prefs.voice
       ? await client.tts(q.text, settings.language === 'hinglish' ? 'hi-IN' : 'en-IN', undefined, signal).catch(() => null)
       : null;
-    if (worker !== memoryWorker || !controller.canInterrupt || !store.questionShown(project.id, q.id)) return;
+    if (judge || worker !== memoryWorker || !controller.canInterrupt || !store.questionShown(project.id, q.id)) return;
     controller.onQuestion({
       moment: { kind: 'logged' }, line: q.text, speech, ...(speech ? {} : { standIn: standInFor(q.text, settings.language) }),
       memory: { id: q.id, commit: q.commit, skip: () => store.questionSkipped(project.id, q.id) },
@@ -577,7 +589,7 @@ async function start() {
         updateTray();
         // Taken before the penguin appears, while the user's work is still in front.
         void (settings.screenshots ? camera.screen() : Promise.resolve(null)).then((shot) => {
-          if (generation === watchGeneration) controller.onNudge(n, shot);
+          if (generation === watchGeneration && !judge) controller.onNudge(n, shot);
         });
       });
       nudger.on('problem', (e) => {
@@ -597,15 +609,48 @@ async function start() {
   async function aloud(line: Line) {
     if (!settings.prefs.voice) return;
     const { state } = controller;
-    const { language } = settings;
-    const key = `${language} ${line.spoken}`;
+    const spoken = language();
+    const key = `${spoken} ${line.spoken}`;
     let speech = clips.get(key) ?? null;
-    if (!speech && !mock()) {
-      speech = await Promise.resolve().then(() => brain().speak(line, language)).catch(() => null);
+    if (!speech && !mock() && !judge) {
+      speech = await Promise.resolve().then(() => brain().speak(line, spoken)).catch(() => null);
       if (speech) clips.set(key, speech);
     }
     // The user has moved on, or is already answering.
-    if (controller.state === state) perch.say({ line: line.text, speech, standIn: standInFor(line.spoken, language) });
+    if (controller.state === state) perch.say({ line: line.text, speech, standIn: standInFor(line.spoken, spoken) });
+  }
+
+  // ---- the demo ----
+  const demoHome = () => {
+    if (!judge) return null;
+    judge.leave();
+    settle();
+    return { view: 'demo' as const, ...judge.view() };
+  };
+
+  function startDemo(language?: Language) {
+    if (!judge) {
+      show?.stop();
+      controller.hide(); // puts away what was open while the diary is still the real one
+      judge = new JudgeDemo(settings.language, settings.suffix);
+    }
+    if (language) judge.language = language;
+    controller.hide();
+  }
+
+  /** The caller shows what comes next. */
+  function endDemo() {
+    if (!judge) return;
+    judge = null;
+    settle();
+    controller.hide();
+  }
+
+  function playDemo() {
+    const next = judge?.play();
+    if (!next) return;
+    if ('question' in next) controller.onQuestion(next.question);
+    else controller.onNudge(next.nudge, samplePicture());
   }
 
   /** The user came to tell something: ask, or hand the keyboard to the bubble that is already there. */
@@ -627,6 +672,7 @@ async function start() {
   /** Chosen in the dialog or dropped on the penguin. */
   async function giveFolder(dropped: string) {
     if (reel.owns(dropped)) return; // its own clip, dragged out and let go too early
+    endDemo();
     // Any file in the project will do.
     const path = await stat(dropped).then((s) => (s.isDirectory() ? dropped : dirname(dropped)), () => dropped);
     if (show) {
@@ -694,7 +740,18 @@ async function start() {
     } else if (action.type === 'get-key') void shell.openExternal(KEY_PAGE);
     else if (action.type === 'open-settings') settingsWindow.open();
     else if (action.type === 'mute') toggleMute();
-    else if (action.type === 'tour-start') controller.showTour('tour');
+    else if (action.type === 'demo') startDemo(action.language);
+    else if (action.type === 'demo-stage') {
+      if (!judge) return;
+      const stage = judge.enter(action.id);
+      settle();
+      controller.showDemo({ view: 'demo-stage', stage });
+    } else if (action.type === 'demo-play') playDemo();
+    else if (action.type === 'demo-end') {
+      endDemo();
+      settings.toured = true;
+      if (!isSetUp()) controller.showSetup();
+    } else if (action.type === 'tour-start') controller.showTour('tour');
     else if (action.type === 'tour-end') {
       settings.toured = true;
       if (isSetUp()) controller.hide(); else controller.showSetup();
@@ -730,7 +787,8 @@ async function start() {
   }
   settle();
   watch();
-  if (!settings.toured && !isSetUp()) controller.showTour('welcome');
+  if (process.argv.includes('--judge')) startDemo();
+  else if (!settings.toured && !isSetUp()) controller.showTour('welcome');
   else if (!isSetUp()) controller.showSetup();
 }
 

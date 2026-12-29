@@ -20,6 +20,19 @@ Everything Chirp can do, in detail. For a quick look, start with the [README](..
 
 The settings window works with the keyboard and with screen readers. Chirp follows the system's reduced motion setting on its own.
 
+## The demo project
+
+For a quick look without a key, Git or a folder, choose **Try the demo project** on the first screen or in the tray menu, or run `npm run judge` from the code. It opens Tidepool, a made-up tide app, on four different days:
+
+| Day | What happened | What Chirp does |
+|---|---|---|
+| 1, just started | The first version works | Suggests a first post |
+| 2, stuck on a bug | Two hours in one file | Asks what broke, and turns the answer into a post |
+| 4, results are in | Battery use fell from 9% to 2% an hour | Asks what changed |
+| 5, ready to ship | 14 commits and no post | Gets fed up, and drafts the launch post from the whole diary |
+
+The project, the sample answers and the posts were written by hand and are marked as samples. The screens and the way Chirp reacts are the real ones. Type your own answer on day 2 or 4 and it goes into the post. The demo sends nothing to Sarvam and leaves your own project and diary alone.
+
 ## When it asks
 
 | What Chirp sees | What it asks |

@@ -89,12 +89,80 @@ async function attach(file) {
   return { run, picture, click, view };
 }
 
+/** The demo project, as someone sees it who has no key, no folder and little time. */
+async function judge({ run, picture, click, view }) {
+  const text = (selector) => run(`document.querySelector('${selector}')?.textContent ?? ''`);
+  const open = async (n) => { await view('demo'); await run(`document.querySelectorAll('.stage')[${n}].click()`); await view('demo-stage'); };
+  await click('Try the demo project');
+  await view('demo');
+  await picture('demo-1-days', false);
+
+  await open(0);
+  await picture('demo-2-day', false);
+  await click('Wake Chirp');
+  await view('nudge');
+  await picture('demo-3-nudge', false);
+  await click('X');
+  await view('draft');
+  await picture('demo-4-draft', false);
+  await click('All stages');
+
+  await open(1);
+  await click('Wake Chirp');
+  await view('ask');
+  await picture('demo-5-question', false);
+  await click('Use a sample answer');
+  await until('the sample answer', () => run(`document.getElementById('answer')?.value.includes('timezone')`));
+  await picture('demo-6-answer', false);
+  await click('Save');
+  await view('saved');
+  await click('Write a post');
+  await view('draft');
+  if (!(await run(`document.getElementById('post').value`)).startsWith('[sample] Tide alert ek ghanta late')) throw new Error('The demo post is not about the bug');
+  await picture('demo-7-post', false);
+  await run(`document.querySelector('.close').click()`);
+
+  // Their own words end up in the post.
+  await open(2);
+  await click('Wake Chirp');
+  await view('ask');
+  await click('Type');
+  await run(`(() => { const a = document.getElementById('answer'); a.value = 'I wrote this one myself.'; a.oninput(); })()`);
+  await click('Save');
+  await view('saved');
+  await click('Write a post');
+  await view('draft');
+  if (!(await run(`document.getElementById('post').value`)).includes('I wrote this one myself.')) throw new Error('The visitor\'s own words are not in the demo post');
+  await click('All stages');
+
+  await open(3);
+  await click('Wake Chirp');
+  await view('nudge');
+  const line = await run(`document.querySelector('.line').getAttribute('aria-label')`);
+  if (!line.startsWith('14 commits, zero posts')) throw new Error(`The last demo stage said: ${line}`);
+  await picture('demo-8-fed-up', false);
+  await click('LinkedIn');
+  await view('draft');
+  await picture('demo-9-launch', false);
+  await click('All stages');
+  await view('demo');
+  await click('English');
+  await until('the end of the demo', async () => (await text('.title')).startsWith("That's Chirp"));
+  await picture('demo-10-done', false);
+  await click('Use my own project');
+  console.log('Demo: four stages, sample and own answers.');
+}
+
 async function firstRun() {
   app = start(join(work, 'new-user'));
   const { run, picture, click, view } = await attach('index.html');
   await view('welcome');
   await picture('0-welcome', false);
-  await click('Show me around');
+  await judge({ run, picture, click, view });
+  // Without a folder it ends at the setup. The tour is still a click away in the menu.
+  await view('setup');
+  await run(`chirp.send({ type: 'tour-start' })`);
+  await view('tour');
   const stops = await run(`document.querySelectorAll('.stops i').length`);
   for (let i = 1; i < stops; i++) await click('Next');
   await click('Give me a folder');

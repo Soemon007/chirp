@@ -16,6 +16,8 @@ export interface Question {
   speech: Speech | null;
   standIn?: StandInVoice;
   clip?: Clip | null;
+  /** The demo: the brain has an answer ready. */
+  sample?: boolean;
   memory?: { id: string; commit: string | null; skip: () => void };
 }
 
@@ -51,6 +53,10 @@ export interface ControllerDeps {
   names(moment: Moment): string[];
   /** Used for the setup view. */
   setup(): { hasKey: boolean; folder: string | null; pretend?: boolean; offerReplay?: boolean; sample?: boolean };
+  /** What to show instead of nothing. Called only when that is about to happen. */
+  home?(): UiState | null;
+  /** The demo: the next step waits for the visitor. */
+  patient?(): boolean;
   /** Moves a clip to the bin. */
   binClip(clip: Clip): void;
   /** Cuts the diary's clips into one short. `progress` counts from 0 to 1. */
@@ -99,7 +105,7 @@ export class Controller {
 
   constructor(private readonly deps: ControllerDeps) {}
 
-  get canInterrupt() { return ['hidden', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view); }
+  get canInterrupt() { return ['hidden', 'demo-stage', 'nudge', 'saved', 'error', 'opened'].includes(this.state.view); }
 
   /** Returns false when the user is in the middle of something the nudge must not replace. */
   onNudge(n: Nudge, picture: Picture | null = null): boolean {
@@ -134,11 +140,11 @@ export class Controller {
   }
 
   private showQuestion(phase: 'question' | 'hearing' | 'heard', more: { heard?: string; problem?: string; canRetry?: boolean } = {}): number {
-    const { line, speech, standIn, moment, clip } = this.question!;
+    const { line, speech, standIn, moment, clip, sample } = this.question!;
     return this.show({
       view: 'ask', id: this.questionId, line, speech, evidence: evidence(moment), mock: this.deps.brain().isMock,
       logged: moment.kind === 'logged' && !clip && !this.question!.memory, clip: clip ?? null,
-      phase, waiting: this.deps.diary().waiting().length, ...(standIn ? { standIn } : {}), ...(this.deps.setup().pretend ? { pretend: true } : {}), ...more,
+      phase, waiting: this.deps.diary().waiting().length, ...(standIn ? { standIn } : {}), ...(sample ? { sample } : {}), ...(this.deps.setup().pretend ? { pretend: true } : {}), ...more,
     });
   }
 
@@ -171,7 +177,7 @@ export class Controller {
     this.recording = null;
     const waiting = diary.waiting().length;
     const shown = this.show({ view: 'saved', line: savedLine(waiting, this.deps.language()).text, waiting });
-    this.timer = setTimeout(() => { if (shown === this.turn) this.hide(); }, SAVED_MS);
+    if (!this.deps.patient?.()) this.timer = setTimeout(() => { if (shown === this.turn) this.hide(); }, SAVED_MS);
   }
 
   showDiary() {
@@ -318,6 +324,9 @@ export class Controller {
     this.show({ view: 'setup', ...this.deps.setup(), ...(error ? { error } : {}), ...(change ? { change } : {}) });
   }
 
+  /** The demo's own two screens. */
+  showDemo(state: Extract<UiState, { view: 'demo' | 'demo-stage' }>) { this.show(state); }
+
   showTour(view: 'welcome' | 'tour') { this.show({ view }); }
 
   showError(error: unknown, retry?: () => void) {
@@ -328,7 +337,7 @@ export class Controller {
 
   hide() {
     this.choices = null;
-    this.show({ view: 'hidden' });
+    this.show(this.deps.home?.() ?? { view: 'hidden' });
   }
 
   async force(): Promise<void> {
@@ -341,7 +350,7 @@ export class Controller {
   }
 
   /** Folders, the key and waking the penguin need Electron, so main handles those. */
-  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' | 'replay-pause' | 'replay-on' | 'open-privacy' | 'clip-show' | 'clip-drag' | 'tour-start' | 'tour-end' | 'sample-mode' | 'get-key' | 'open-settings' | 'mute' }>): void {
+  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' | 'replay-pause' | 'replay-on' | 'open-privacy' | 'clip-show' | 'clip-drag' | 'tour-start' | 'tour-end' | 'sample-mode' | 'get-key' | 'open-settings' | 'mute' | 'demo' | 'demo-stage' | 'demo-play' | 'demo-end' }>): void {
     switch (a.type) {
       case 'answer':
         if (this.state.view === 'ask') this.answer(a.text);
@@ -349,6 +358,11 @@ export class Controller {
       case 'answer-audio':
         if (this.state.view !== 'ask' || this.state.phase === 'hearing') return;
         this.recording = { bytes: a.bytes, mimeType: a.mimeType };
+        void this.hear();
+        return;
+      case 'answer-sample':
+        if (this.state.view !== 'ask' || !this.question?.sample || this.state.phase === 'hearing') return;
+        this.recording = { bytes: new Uint8Array(), mimeType: 'audio/wav' };
         void this.hear();
         return;
       case 'hear-again':

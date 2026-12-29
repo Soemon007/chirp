@@ -18,6 +18,7 @@ export interface TrayActions {
   openSettings(): void;
   toggleMute(): void;
   tour(): void;
+  demo(): void;
   togglePause(): void;
   toggleReplay(): void;
   saveClip(): void;
@@ -38,6 +39,7 @@ const helping = (prefs: Prefs, actions: TrayActions) => [
   { label: 'Mute the penguin', type: 'checkbox' as const, checked: !prefs.voice, click: actions.toggleMute },
   { label: 'Settings…', accelerator: 'CommandOrControl+,', registerAccelerator: false, click: actions.openSettings },
   { label: 'Take the tour', click: actions.tour },
+  { label: 'Try the demo project', click: actions.demo },
   { type: 'separator' as const },
   { label: 'Quit', click: () => app.quit() },
 ];

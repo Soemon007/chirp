@@ -269,6 +269,23 @@ details p { margin-top: 4px; color: var(--muted); }
 .stops i { width: 6px; height: 6px; border-radius: 3px; background: var(--edge); opacity: 0.6; transition: width 0.2s var(--out); }
 .stops .on { width: 18px; background: var(--accent); opacity: 1; }
 
+/* ---- the demo project ---- */
+.where { flex: none; margin: -6px 0 8px; font-size: 13px; }
+.where .link { margin-right: -7px; }
+.stages { list-style: none; padding: 0; margin-top: 12px; display: grid; gap: 6px; }
+.stage { width: 100%; height: auto; padding: 9px 12px; display: flex; align-items: center; gap: 12px; text-align: left; white-space: normal; font-weight: 400; background: var(--raised); }
+.stage:hover { background: var(--raised-hover); }
+.stage.next { background: var(--accent-wash); }
+.stage .when { width: 40px; font-size: 13px; font-weight: 550; color: var(--accent); }
+.stage .what { flex: 1; display: grid; }
+.stage .what b { font-weight: 600; }
+.stage .what .quiet { font-size: 13px; }
+.stage .icon { flex: none; color: var(--good); }
+.project { font-size: 13px; }
+.project ul { list-style: none; padding: 0; margin-top: 6px; display: grid; gap: 4px; }
+.project li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.noticed { margin-top: 10px; font-size: 13px; }
+
 /* ---- question and diary ---- */
 .evidence { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #bubble[data-view="ask"] .head { align-items: center; margin-bottom: 8px; }
