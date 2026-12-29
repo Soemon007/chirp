@@ -27,7 +27,13 @@ You also need [Git](https://git-scm.com). A [Sarvam key](https://dashboard.sarva
 
 **Windows:** double-click the installer. It needs no administrator rights. Windows may say that it doesn't know the publisher, because the installer isn't signed: choose **More info**, then **Run anyway**.
 
-**Mac:** open the file and drag Chirp into Applications. The app isn't registered with Apple, so the first time macOS refuses to open it: go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. Chirp then lives in the menu bar and on the Dock's edge. The instant replay and Video studio also need **Screen & System Audio Recording**, in the same place. After an update, macOS may ask for it again.
+**Mac:** open the file and drag Chirp into Applications. The app isn't registered with Apple, so the first time macOS says **Apple could not verify “Chirp” is free of malware**. To open it:
+
+1. Click **Done**, not **Move to Trash**.
+2. Go to **System Settings → Privacy & Security**, scroll down to the message about Chirp and choose **Open Anyway**.
+3. Confirm with **Open Anyway** and your password or Touch ID. You only do this once for each version you download.
+
+Chirp then lives in the menu bar and on the Dock's edge. The instant replay and Video studio also need **Screen & System Audio Recording**, in the same Privacy & Security settings. After an update, macOS may ask for it again.
 
 The first time, Chirp offers a one-minute tour of everything it does. After that, drag your project folder onto the penguin.
 
