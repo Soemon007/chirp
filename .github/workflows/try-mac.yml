@@ -3,28 +3,15 @@ on:
   push:
     branches: [try-mac-preview]
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
-  mac:
-    strategy:
-      fail-fast: false
-      matrix: { os: [macos-26] }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 14
+  upload:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci >/dev/null 2>&1; npm run package:mac 2>&1 | tail -20; cp -R release/Chirp-darwin-arm64/Chirp.app /Applications/; ls -la release/*.dmg
-      - name: helper
-        continue-on-error: true
-        timeout-minutes: 3
-        run: |
-          H=/Applications/Chirp.app/Contents/Resources/hey-chirp
-          bash scripts/hey-test.sh $PWD/hey.wav || true
-      - name: app
-        continue-on-error: true
-        timeout-minutes: 4
-        run: CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp CHIRP_HEY_RECORDING=$PWD/hey.wav node scripts/smoke-video.mjs --capture; echo "APP exit $?"
-      - if: always()
-        run: screencapture -x end.png; mkdir -p out; sips -s format jpeg -s formatOptions 45 -Z 1100 end.png --out out/end.jpg >/dev/null; echo "IMG end $(base64 < out/end.jpg | tr -d '\n')"
+      - run: gh run download 52459716318 -n Chirp-Mac && sha256sum Chirp-Mac.dmg && gh release upload v0.4.0 Chirp-Mac.dmg
+      - run: |
+          gh release edit v0.4.0 --notes "**Windows:** download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway.
+
+          **Mac with Apple silicon:** download Chirp-Mac.dmg, open it and drag Chirp into Applications. The first time, macOS refuses to open it; go to System Settings, Privacy & Security, scroll down and choose Open Anyway. For “Hey Chirp”, turn on Dictation under System Settings, Keyboard."
