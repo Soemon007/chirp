@@ -45,6 +45,7 @@ const macHelper = join(process.resourcesPath ?? '', 'hey-chirp');
 const WHY: Record<string, string> = {
   'no-speech-permission': 'Allow Chirp under System Settings, Privacy & Security, Speech Recognition, then turn Voice Capture on again.',
   'no-microphone': 'Voice Capture found no microphone it may use. Check System Settings, Privacy & Security, Microphone.',
+  'no-dictation': '“Hey Chirp” uses this Mac’s own speech recognition, which is off. Turn on Dictation in System Settings, Keyboard, then try again.',
   'no-model': 'This Mac has no English speech recognition of its own yet. Turn on Dictation in System Settings, Keyboard, add English, wait for its download, and try again.',
 };
 const WINDOWS_WHY = 'Voice Capture needs microphone access and an installed English Windows speech recognizer.';
