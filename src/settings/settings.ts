@@ -214,11 +214,15 @@ const SECTIONS: [name: string, icon: IconName, about: string, rows: HTMLElement[
   ]],
 ];
 
+/** The sidebar's headings, by the section that each comes before. */
+const GROUPS: Record<number, string> = { 0: 'Chirp', 3: 'While you build', 6: 'This computer' };
+
 const links = SECTIONS.map(([name, picture, about, rows], i) => {
+  if (GROUPS[i]) nav.append(h('p', { 'aria-hidden': 'true' }, GROUPS[i]));
   const section = h('section', { id: `s${i}`, 'aria-labelledby': `h${i}` },
     h('header', {}, h('h2', { id: `h${i}` }, name), h('p', { class: 'hint' }, about)), h('div', { class: 'card' }, ...rows));
   main.append(section);
-  const link = h('button', { type: 'button', title: name, 'data-picture': picture, onclick: () => show(i) }, icon(picture), h('span', {}, name));
+  const link = h('button', { type: 'button', title: name, onclick: () => show(i) }, icon(picture), h('span', {}, name));
   nav.append(link);
   return { link, section };
 });

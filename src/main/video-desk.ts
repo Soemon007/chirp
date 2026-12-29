@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -101,8 +101,7 @@ export class VideoDesk {
     if (this.win) { this.front(this.win); this.push(); return; }
     const win = this.win = new BrowserWindow({ width: 1140, height: 850, minWidth: 720, minHeight: 600, show: false,
       title: 'Chirp Video', 
-      ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 19, y: 19 }, backgroundColor: '#f5f5f7' }
-        : { backgroundColor: nativeTheme.shouldUseDarkColors ? '#171a27' : '#f3f4f8' }),
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 19, y: 19 } } : {}), backgroundColor: '#1f1f20',
       webPreferences: { preload: join(__dirname, 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());

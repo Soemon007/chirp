@@ -21,7 +21,6 @@ const bubble = document.getElementById('bubble')!;
 const bird = new Bird(document.getElementById('bird')!);
 const shape = new Shape(bubble);
 document.documentElement.toggleAttribute('data-mac', isMac);
-if (isMac) shape.radius = 16;
 const perch = document.getElementById('perch')!;
 const dot = document.getElementById('dot') as HTMLButtonElement;
 const mute = document.getElementById('mute') as HTMLButtonElement;
