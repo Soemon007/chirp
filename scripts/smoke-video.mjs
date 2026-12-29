@@ -43,7 +43,7 @@ if (liveCapture) {
   await writeFile(join(repo, 'README.md'), '# Chirp synthetic capture test\n');
   await writeFile(join(profile, 'settings.json'), JSON.stringify({ folder: repo, sample: true, toured: true, replay: false }));
   await writeFile(join(fixtureDir, 'package.json'), JSON.stringify({ name: 'chirp-capture-fixture', main: 'fixture.cjs' }));
-  const page = '<!doctype html><title>' + fixtureTitle + '</title><body style="background:#fbf19b;color:#15222a;font:28px sans-serif"><h1>Chirp test fixture</h1><p>Local window capture only</p><p id="clock"></p><script>setInterval(() => { clock.textContent = Date.now(); }, 500)</script></body>';
+  const page = '<!doctype html><title>' + fixtureTitle + '</title><body style="background:#fbf19b;color:#15222a;font:28px sans-serif"><h1>Chirp test fixture</h1><p>Local window capture only</p></body>';
   await writeFile(join(fixtureDir, 'fixture.cjs'), `
     const {app,BrowserWindow}=require('electron');
     app.whenReady().then(() => {
@@ -170,7 +170,12 @@ try {
       const listening = await action({ type: 'voice', enabled: true });
       assert.ok(listening.listening, listening.status);
       for (const label of ['Screen still', 'Screen clip']) {
-        await until(`“Hey Chirp” to save a ${label}`, async () => (await action({ type: 'state' })).media.some((asset) => asset.label === label), 45_000);
+        await until(`“Hey Chirp” to save a ${label}`, async () => {
+          const { media } = await action({ type: 'state' });
+          // Chirp keeps the same picture only once, and its own preview of a window that doesn't change would be it.
+          for (const asset of media) if (asset.label === 'Stable preview') await action({ type: 'remove', id: asset.id });
+          return media.some((asset) => asset.label === label);
+        }, 45_000);
         console.log(`“Hey Chirp” saved a ${label}.`);
       }
       assert.equal((await action({ type: 'voice', enabled: false })).listening, false);
@@ -253,7 +258,7 @@ try {
     }
   }
 } catch (failure) {
-  if (desk) console.error(await desk('document.querySelector("#status")?.textContent').catch(() => ''));
+  if (desk) console.error(await desk('[document.querySelector("#status")?.textContent, ...[...document.querySelectorAll("summary")].map((s) => s.textContent)].join(" | ")').catch(() => ''));
   if (error) console.error(error);
   throw failure;
 } finally {
