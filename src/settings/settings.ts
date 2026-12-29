@@ -173,8 +173,9 @@ const SECTIONS: [name: string, icon: IconName, about: string, rows: HTMLElement[
     toggle('nap', mac ? 'Nap on the Dock' : 'Nap on the taskbar', 'Off, it hides completely until it has something to say.'),
     only((v) => v.moved, row('Position', 'Drag the penguin along the edge to move it.', null, (ids) => h('button', { type: 'button', id: ids.control, class: 'plain', onclick: () => send({ type: 'reset-spot' }) }, 'Put it back'))),
   ]],
-  ['Voice', 'voice', 'What Chirp sounds like.', [
+  ['Voice', 'voice', 'What Chirp sounds like, and what it listens for.', [
     choice('language', 'Chirp speaks', '', [['hinglish', 'Hinglish'], ['english', 'English']]),
+    choice('hears', 'You answer in', 'For spoken answers. English words in between are fine.', [['hindi', 'Hindi or English'], ['tamil', 'Tamil'], ['marathi', 'Marathi']]),
     toggle('voice', 'Speak out loud', 'The words are always in the bubble too.'),
     slider('volume', 'Volume'),
   ]],

@@ -132,8 +132,8 @@ async function start() {
   let watchGeneration = 0;
 
   const look = (): Look => {
-    const { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds } = settings.prefs;
-    return { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds };
+    const { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds, hears } = settings.prefs;
+    return { size, napSize, text, calm, contrast, voice, volume, tellKeys, clipKeys, clipSeconds, hears };
   };
   const perch = new PerchWindow(settings.spot, await readDockWidth(), (spot) => { settings.spot = spot; settingsWindow.refresh(); }, look());
   mkdirSync(data, { recursive: true });
@@ -317,6 +317,7 @@ async function start() {
       return ctx.commits.length ? ctx : collectContext(path, { trigger: 'forced' });
     },
     postPicture: () => (show || judge ? samplePicture() : null),
+    hears: () => settings.prefs.hears,
     names: (m) => [basename(folder() ?? ''), ...('file' in m ? [basename(m.file)] : [])],
     posted: () => { if (judge) return; show?.posted(); void nudger?.posted(); },
     forceNudge: async () => {

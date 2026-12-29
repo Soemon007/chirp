@@ -1,5 +1,5 @@
 import { clipUrl, standInFor, type NestView, type StandInVoice, type UiState } from '../shared/ipc';
-import type { Clip, DiaryEntry, Language, Platform, PostText, Speech } from '../shared/types';
+import type { Clip, DiaryEntry, Hears, Language, Platform, PostText, Speech } from '../shared/types';
 import { DEFAULTS, keysLabel } from '../shared/prefs';
 import { X_LIMIT } from '../shared/types';
 import { xLength } from '../core/xlength';
@@ -13,6 +13,7 @@ import { categories, tones, type PostRequest } from '../posts/types';
 
 const NAME: Record<Platform, string> = { x: 'X', linkedin: 'LinkedIn' };
 const LIMIT: Record<Platform, number> = { x: X_LIMIT, linkedin: 3000 };
+const HEARS: Record<Hears, string> = { hindi: 'Hindi, English or both', tamil: 'Tamil, English or both', marathi: 'Marathi, English or both' };
 const LANGUAGE: Record<Language, string> = { hinglish: 'Hinglish', english: 'English' };
 const isMac = navigator.userAgent.includes('Macintosh');
 const PASTE = isMac ? 'Cmd+V' : 'Ctrl+V';
@@ -173,7 +174,7 @@ function ask(s: View<'ask'>): Child[] {
   if (mine.recorder) {
     afterMount = () => bubble.querySelector<HTMLElement>('button.primary')?.focus();
     return [...top, h('div', { class: 'row listening' }, ...waves(mine.recorder)),
-      h('div', { class: 'row foot' }, h('span', { class: 'hint' }, 'Hindi, English or both'), h('span', { class: 'gap' }),
+      h('div', { class: 'row foot' }, h('span', { class: 'hint' }, HEARS[nest.look.hears]), h('span', { class: 'gap' }),
         button('Cancel', 'plain', () => { stopListening(); again(); }), button('Done', 'primary', () => void finish()))];
   }
   if (s.phase === 'hearing') {

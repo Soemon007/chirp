@@ -1,4 +1,4 @@
-import type { Recording, Speech } from '../shared/types';
+import type { Hears, Recording, Speech } from '../shared/types';
 import { redactSecrets } from './redact';
 import { shotRoles, validRegion, type FocusRegion, type ShotRole } from '../video/types';
 
@@ -207,12 +207,13 @@ export class SarvamClient {
     return words.map(({ text, start, end }) => ({ text: String(text), start: Number(start), end: Number(end) }));
   }
 
-  /** Saaras: what was said, Hindi words in Roman letters. The clip may be 30 seconds at most. */
-  async transcribe(r: Recording, names: string[] = [], timeoutMs = 30_000): Promise<string> {
+  /** Saaras: what was said, all of it in Roman letters. The clip may be 30 seconds at most. */
+  async transcribe(r: Recording, names: string[] = [], hears: Hears = 'hindi', timeoutMs = 30_000): Promise<string> {
     const form = new FormData();
     form.append('file', new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mimeType }), 'answer.wav');
     form.append('model', 'saaras:v4');
     form.append('mode', 'translit');
+    if (hears !== 'hindi') form.append('language_code', hears === 'tamil' ? 'ta-IN' : 'mr-IN');
     const keyterms = [...new Set(names.map((n) => n.trim()).filter((n) => n && n.length <= 64))].slice(0, 50);
     if (keyterms.length) form.append('keyterms', JSON.stringify(keyterms));
     const res = await this.#post('/speech-to-text', form, timeoutMs);

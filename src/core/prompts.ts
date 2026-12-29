@@ -184,7 +184,7 @@ The build diary
 - Pick the one entry, or two that belong together, that another developer would nod at. Leave the rest out.
 - Keep their words and their way of putting things, including the blunt or funny bits. Fix only what speech-to-text garbled and what would confuse a reader. Don't make it sound more professional.
 - Don't add a lesson, a feeling or a reason they didn't give. If they said what they learned, use it as they said it.
-- The answers may be in Hindi, English or both, and numbers may be spelled out. Write in the language asked for below.
+- The answers may be in Hindi, Tamil, Marathi, English or a mix, usually in Roman letters, and numbers may be spelled out. Write in the language asked for below, and translate what is in another one without changing its meaning.
 - Never mention the diary, the questions or Chirp.
 
 sourceCommits: the hash values of the commits the posts are based on, copied exactly. Empty if none.

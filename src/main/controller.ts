@@ -1,6 +1,6 @@
 import type { ClipboardHolds, PictureChoice, PictureView, StandInVoice, UiAction, UiState } from '../shared/ipc';
 import { evidence } from '../core/moments';
-import type { ActivityContext, Brain, Clip, DiaryEntry, Drafts, Language, Line, Moment, Platform, Recording, Speech } from '../shared/types';
+import type { ActivityContext, Brain, Clip, DiaryEntry, Drafts, Language, Line, Moment, Platform, Recording, Speech, Hears } from '../shared/types';
 import { planOpen } from './compose';
 import { sentSummary } from './summary';
 import type { DiaryAccess } from './diary';
@@ -50,6 +50,7 @@ export interface ControllerDeps {
   /** The picture for such a post, if there is one. */
   postPicture(): Picture | null;
   /** Project words that are easy to mishear. */
+  hears(): Hears;
   names(moment: Moment): string[];
   /** Used for the setup view. */
   setup(): { hasKey: boolean; folder: string | null; pretend?: boolean; offerReplay?: boolean; sample?: boolean };
@@ -153,7 +154,7 @@ export class Controller {
     if (!recording || !question) return;
     const turn = this.showQuestion('hearing');
     try {
-      const heard = await this.deps.brain().transcribe(recording, this.deps.names(question.moment));
+      const heard = await this.deps.brain().transcribe(recording, this.deps.names(question.moment), this.deps.hears());
       if (turn !== this.turn) return;
       if (heard) this.recording = null;
       this.showQuestion('heard', heard ? { heard } : { problem: "I didn't catch any words. Say it again, or type it." });

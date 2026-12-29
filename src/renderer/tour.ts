@@ -38,7 +38,7 @@ export const STOPS = (look: Look, mac: boolean): Stop[] => [
   },
   {
     title: 'You answer out loud.',
-    body: 'In Hindi, English or both. You can type too. Your answers go into a build diary that stays on this computer.',
+    body: 'In Hindi, English or both, or pick Tamil or Marathi in the settings. You can type too. Your answers go into a build diary that stays on this computer.',
     mood: 'listening',
     show: () => figure('answered', h('div', { class: 'waves' }, ...Array.from({ length: 34 }, (_, i) => {
       const bar = h('i');

@@ -12,7 +12,7 @@ export const standInFor = (spoken: string, language: Language): StandInVoice => 
 /** Something to say about what is already on the screen. */
 export interface Utterance { line: string; speech: Speech | null; standIn: StandInVoice }
 /** The settings that the penguin and its bubble follow. */
-export type Look = Pick<Prefs, 'size' | 'napSize' | 'text' | 'calm' | 'contrast' | 'voice' | 'volume' | 'tellKeys' | 'clipKeys' | 'clipSeconds'>;
+export type Look = Pick<Prefs, 'size' | 'napSize' | 'text' | 'calm' | 'contrast' | 'voice' | 'volume' | 'tellKeys' | 'clipKeys' | 'clipSeconds' | 'hears'>;
 
 /** The folder the penguin sleeps in, drawn as its nest. */
 export interface NestView {

@@ -1,4 +1,4 @@
-import type { Language } from './types';
+import type { Hears, Language } from './types';
 
 /** Everything the user can change in the settings window. */
 export interface Prefs {
@@ -15,6 +15,8 @@ export interface Prefs {
   voice: boolean;
   volume: number;
   language: Language;
+  /** What the user answers in, out loud. */
+  hears: Hears;
   often: 'more' | 'normal' | 'less';
   /** Whether it gets annoyed when a post is put off. */
   pushy: boolean;
@@ -31,7 +33,7 @@ export interface Prefs {
 }
 
 export const DEFAULTS: Prefs = {
-  size: 1, napSize: 0.86, text: 1, calm: false, contrast: false, nap: true, voice: true, volume: 1, language: 'hinglish', often: 'normal', pushy: true,
+  size: 1, napSize: 0.86, text: 1, calm: false, contrast: false, nap: true, voice: true, volume: 1, language: 'hinglish', hears: 'hindi', often: 'normal', pushy: true,
   tellKeys: 'CommandOrControl+Shift+Y', clipKeys: 'CommandOrControl+Alt+R', replay: false, clipSeconds: 30, candid: true, screenshots: true,
   suffix: '@SarvamAI @SarvamForDevs #SarvamYearEndHackathon',
 };
@@ -62,7 +64,7 @@ export function cleanPrefs(raw: unknown, base: Prefs = DEFAULTS): Prefs {
   return {
     size: within('size'), napSize: within('napSize'), volume: within('volume'), text: one('text', TEXT_SIZES as readonly number[]),
     calm: flag('calm'), contrast: flag('contrast'), nap: flag('nap'), voice: flag('voice'), pushy: flag('pushy'), replay: flag('replay'), candid: flag('candid'), screenshots: flag('screenshots'),
-    language: one('language', ['hinglish', 'english'] as const), often: one('often', ['more', 'normal', 'less'] as const), clipSeconds: one('clipSeconds', CLIP_LENGTHS as readonly number[]),
+    language: one('language', ['hinglish', 'english'] as const), hears: one('hears', ['hindi', 'tamil', 'marathi'] as const), often: one('often', ['more', 'normal', 'less'] as const), clipSeconds: one('clipSeconds', CLIP_LENGTHS as readonly number[]),
     tellKeys: isKeys(o.tellKeys) ? o.tellKeys : base.tellKeys, clipKeys: isKeys(o.clipKeys) ? o.clipKeys : base.clipKeys,
     suffix: typeof o.suffix === 'string' && o.suffix.length <= 150 ? o.suffix : base.suffix,
   };
