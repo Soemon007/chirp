@@ -11,11 +11,11 @@
 
 Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When you've fought one file for hours, undone something you built, or got new results, it wakes up and asks one question. Answer in Hindi, English, or both, by voice or by typing. Chirp keeps your words in a build diary.
 
-When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself. It can also turn a post into a narrated video from screen clips you approve.
+When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself. It can also turn a post into a narrated video, upright or landscape, from screen clips you approve.
 
 Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
-> **Judging or just curious?** Install Chirp and choose **Try the demo project** on the first screen or in the tray menu. It needs no key, Git or folder. Tidepool, its sample answers and its posts are made up, written by hand and marked as samples. The screens and the way Chirp reacts are real. The demo is in version 1.0 and later.
+> **Judging or just curious?** Install Chirp and choose **Try the demo project** on the first screen or in the tray menu. It needs no key, Git or folder. Tidepool, its sample answers and its posts are made up, written by hand and marked as samples. The screens and the way Chirp reacts are real.
 
 **[Download](#download)** · **[Try it in five minutes](#try-it-in-five-minutes)** · **[How it uses Sarvam](#how-it-uses-sarvam)** · **[Full guide](docs/guide.md)** · **[Privacy](docs/privacy.md)**
 
