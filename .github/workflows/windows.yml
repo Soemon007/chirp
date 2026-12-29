@@ -94,6 +94,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Chirp-Setup
-      - run: VERSION=$(node -p "require('./package.json').version"); gh release create "v$VERSION" Chirp-Setup.exe --target "$GITHUB_SHA" --title "Chirp $VERSION" --notes "Download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway."
+      - run: |
+          VERSION=$(node -p "require('./package.json').version")
+          NOTES="Download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway."
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" Chirp-Setup.exe --clobber
+          else
+            gh release create "v$VERSION" Chirp-Setup.exe --target "$GITHUB_SHA" --title "Chirp $VERSION" --notes "$NOTES"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

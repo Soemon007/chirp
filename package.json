@@ -4,6 +4,8 @@
   "version": "0.4.0",
   "description": "A penguin on the taskbar or Dock that asks what just happened while you build, and turns your answers into posts.",
   "license": "MIT",
+  "repository": "github:Soemon007/chirp",
+  "homepage": "https://github.com/Soemon007/chirp#readme",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
