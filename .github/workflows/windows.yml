@@ -3,7 +3,7 @@ name: Windows
 on:
   push:
     branches: [main, submission]
-  # Run by hand, it also publishes the installer as a release, named after the version in package.json.
+  # Run by hand, it publishes the tested installers for Windows and Mac as a release, named after the version in package.json.
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   test:
+    if: github.event_name == 'push'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -37,6 +38,7 @@ jobs:
           path: smoke/
 
   installer:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -88,24 +90,31 @@ jobs:
           name: installed-screens
           path: smoke/
 
+  # Publishes exactly what the tests of this commit built, with both downloads there from the first moment.
   release:
     if: github.event_name == 'workflow_dispatch'
-    needs: [test, installed]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: Chirp-Setup
-      - run: |
+      - name: Fetch the tested installers
+        run: |
+          for w in windows mac; do
+            id=$(gh run list --workflow $w.yml --event push --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            [ -n "$id" ] || { echo "::error::The $w tests have not passed for this commit yet."; exit 1; }
+            gh run download "$id" --name "$([ $w = mac ] && echo Chirp-Mac || echo Chirp-Setup)" --dir out
+          done
+          ls -l out
+      - name: Publish them
+        run: |
+          cat > notes.md <<'N'
+          **Windows:** download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway.
+
+          **Mac with Apple silicon:** download Chirp-Mac.dmg, open it and drag Chirp into Applications. The first time, macOS refuses to open it; click Done, then go to System Settings, Privacy & Security, scroll down and choose Open Anyway. For “Hey Chirp”, turn on Dictation under System Settings, Keyboard.
+          N
           VERSION=$(node -p "require('./package.json').version")
-          NOTES="Download Chirp-Setup.exe and double-click it. Windows may say it doesn't know the publisher; choose More info, then Run anyway."
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            gh release upload "v$VERSION" Chirp-Setup.exe --clobber
-          else
-            gh release create "v$VERSION" Chirp-Setup.exe --target "$GITHUB_SHA" --title "Chirp $VERSION" --notes "$NOTES"
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
+          gh release create "v$VERSION" out/Chirp-Setup.exe out/Chirp-Mac.dmg --target "$GITHUB_SHA" --title "Chirp $VERSION" --notes-file notes.md --latest
+    env:
+      GH_TOKEN: ${{ github.token }}

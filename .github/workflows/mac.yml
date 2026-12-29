@@ -3,11 +3,10 @@ name: Mac
 on:
   push:
     branches: [main, submission]
-  # Run by hand, it also adds the Mac app to the release named after the version in package.json.
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # A newer push replaces a test that is still waiting. A release always finishes.
 concurrency:
@@ -48,11 +47,3 @@ jobs:
         with:
           name: Chirp-Mac
           path: release/Chirp-Mac.dmg
-      - if: github.event_name == 'workflow_dispatch'
-        # The Windows workflow normally makes the release. If this one finishes first, it makes it instead.
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          gh release view "v$VERSION" > /dev/null 2>&1 || gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Chirp $VERSION" --notes ""
-          gh release upload "v$VERSION" release/Chirp-Mac.dmg --clobber
-        env:
-          GH_TOKEN: ${{ github.token }}
