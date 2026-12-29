@@ -3,6 +3,7 @@
   "productName": "Chirp",
   "version": "0.3.0",
   "description": "A penguin on the taskbar or Dock that asks what just happened while you build, and turns your answers into posts.",
+  "license": "MIT",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
