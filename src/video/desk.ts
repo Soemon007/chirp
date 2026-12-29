@@ -4,6 +4,7 @@ import { creatorSpeed } from './pacing';
 import { Tour } from './tour';
 import { icon, type IconName } from '../shared/icons';
 
+document.documentElement.toggleAttribute('data-mac', navigator.userAgent.includes('Macintosh'));
 const api = window.videoDesk;
 const desk = document.querySelector<HTMLElement>('#desk')!;
 const heading = document.querySelector<HTMLElement>('#story')!;

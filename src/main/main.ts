@@ -20,7 +20,7 @@ import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
 import type { Brain, Clip, Line, Moment, Speech } from '../shared/types';
 import { collectContext, gitAvailable, isRepo } from '../watch/git';
 import { Nudger } from '../watch/nudger';
-import { parseAction, parseDrag } from './actions';
+import { parseAction, parseDrag, parseRect } from './actions';
 import { Badge } from './badge';
 import { isAllowedUrl } from './compose';
 import { Controller, savedLine, type Question } from './controller';
@@ -260,7 +260,7 @@ async function start() {
     void badge.on(settings.paused ? null : f);
     watchScreen();
   };
-  const camera = new Camera(perch.win);
+  const camera = new Camera(perch.win, perch.glass);
   let nudger: Nudger | null = null;
   let lastProblem: Error | null = null;
   let nudged = false;
@@ -667,6 +667,7 @@ async function start() {
   ipcMain.on('chirp:interactive', (e, on: unknown) => { if (fromUs(e)) perch.setInteractive(on === true); });
   // macOS asks the first time; elsewhere the system has no say.
   ipcMain.handle('chirp:microphone', async () => process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone'));
+  ipcMain.on('chirp:frost', (e, at: unknown) => { if (fromUs(e)) perch.frost(parseRect(at)); });
   ipcMain.on('chirp:drag', (e, dx: unknown) => { if (fromUs(e)) perch.drag(parseDrag(dx)); });
   ipcMain.on('chirp:action', (e, raw: unknown) => {
     const action = fromUs(e) ? parseAction(raw) : null;

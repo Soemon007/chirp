@@ -4,6 +4,7 @@ import { icon, type IconName } from '../shared/icons';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
 
 const mac = navigator.userAgent.includes('Macintosh');
+document.documentElement.toggleAttribute('data-mac', mac);
 const nav = document.querySelector('nav')!;
 const main = document.querySelector('main')!;
 const send = (a: SettingsAction) => window.settings.send(a);
@@ -217,7 +218,7 @@ const links = SECTIONS.map(([name, picture, about, rows], i) => {
   const section = h('section', { id: `s${i}`, 'aria-labelledby': `h${i}` },
     h('header', {}, h('h2', { id: `h${i}` }, name), h('p', { class: 'hint' }, about)), h('div', { class: 'card' }, ...rows));
   main.append(section);
-  const link = h('button', { type: 'button', title: name, onclick: () => show(i) }, icon(picture), h('span', {}, name));
+  const link = h('button', { type: 'button', title: name, 'data-picture': picture, onclick: () => show(i) }, icon(picture), h('span', {}, name));
   nav.append(link);
   return { link, section };
 });

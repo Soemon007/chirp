@@ -1,7 +1,7 @@
 import { BrowserWindow, screen } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Look, NestView, UiState, Utterance } from '../shared/ipc';
+import type { GlassRect, Look, NestView, UiState, Utterance } from '../shared/ipc';
 
 const mac = process.platform === 'darwin';
 const WIDTH = 440;
@@ -22,9 +22,15 @@ const EXIT_MS = 420;
 const FOCUSABLE = new Set<UiState['view']>(['welcome', 'tour', 'setup', 'post-scope', 'drafting', 'draft', 'diary']);
 const wantsKeyboard = (s: UiState) => FOCUSABLE.has(s.view) || (s.view === 'ask' && (s.logged || s.phase !== 'question'));
 
+/** The frosted window has the system's own corners, which are tighter than the bubble's. This much smaller, it stays inside them. */
+const GLASS_INSET = 3;
+
 /** The transparent strip that the penguin, its nest and the bubble live in. */
 export class PerchWindow {
   readonly win: BrowserWindow;
+  /** macOS only: a frosted window that follows the bubble, because the system can only frost a whole window. */
+  readonly glass: BrowserWindow | null;
+  private frosted: GlassRect | null = null;
   private hideTimer: NodeJS.Timeout | undefined;
   private state: UiState = { view: 'hidden' };
   private nestView: NestView;
@@ -35,7 +41,15 @@ export class PerchWindow {
 
   /** `spot` is where the penguin stands, from 0 (left) to 1 (right); null until the user has moved it. */
   constructor(private spot: number | null, private readonly dock: number, private readonly onMoved: (spot: number) => void, look: Look) {
-    this.nestView = { name: null, nap: false, sink: 0, replay: 'off', look, pose: false };
+    this.nestView = { name: null, nap: false, sink: 0, replay: 'off', look, pose: false, glass: mac };
+    this.glass = mac ? new BrowserWindow({
+      width: 1, height: 1, minWidth: 1, minHeight: 1, show: false, frame: false, hasShadow: false, opacity: 0,
+      vibrancy: 'popover', visualEffectState: 'active', backgroundColor: '#00000000',
+      resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+      skipTaskbar: true, focusable: false, alwaysOnTop: true, type: 'panel', title: 'Chirp',
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    }) : null;
+    this.glass?.setIgnoreMouseEvents(true);
     this.win = new BrowserWindow({
       ...this.bounds(),
       show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, thickFrame: false,
@@ -63,7 +77,8 @@ export class PerchWindow {
       const media = 'mediaTypes' in details ? details.mediaTypes : undefined;
       done(asker === wc && permission === 'media' && media?.length === 1 && media[0] === 'audio');
     });
-    wc.on('render-process-gone', () => win.reload());
+    wc.on('render-process-gone', () => { this.frost(null); win.reload(); });
+    win.on('hide', () => this.frost(null));
 
     const looking = setInterval(() => this.lookForPointer(), LOOK_MS);
     const place = () => { this.place(); this.sync(); };
@@ -72,9 +87,26 @@ export class PerchWindow {
     // While quitting, the screen can still report a change after the window is gone.
     win.on('closed', () => {
       clearInterval(looking);
+      this.glass?.destroy();
       for (const event of displays) screen.off(event as 'display-added', place);
     });
     void win.loadURL(pathToFileURL(join(__dirname, 'renderer', 'index.html')).href);
+  }
+
+  /** Puts the frosted window behind the bubble. Null when there is no bubble. */
+  frost(at: GlassRect | null) {
+    this.frosted = at;
+    const { glass, win } = this;
+    if (!glass || glass.isDestroyed()) return;
+    if (!at || at.opacity < 0.02 || win.isDestroyed() || !win.isVisible()) {
+      if (glass.isVisible()) { glass.setOpacity(0); glass.hide(); }
+      return;
+    }
+    const b = win.getBounds();
+    const size = (n: number) => Math.max(1, Math.round(n) - 2 * GLASS_INSET);
+    glass.setBounds({ x: b.x + Math.round(at.x) + GLASS_INSET, y: b.y + Math.round(at.y) + GLASS_INSET, width: size(at.width), height: size(at.height) });
+    glass.setOpacity(Math.min(1, at.opacity));
+    if (!glass.isVisible()) glass.showInactive();
   }
 
   /** Clicks outside the bubble and penguin go to whatever is underneath. */
@@ -194,13 +226,15 @@ export class PerchWindow {
 
   private raise() {
     // Below the Dock on a Mac, so the penguin sits behind its edge; above the taskbar on Windows.
-    this.win.setAlwaysOnTop(true, mac ? 'floating' : 'screen-saver');
+    if (!mac) return this.win.setAlwaysOnTop(true, 'screen-saver');
+    this.win.setAlwaysOnTop(true, 'floating', 1);
+    this.glass?.setAlwaysOnTop(true, 'floating');
   }
 
   /** Speaking, it shows up over a full-screen app; napping, it stays out of the film. */
   private overFullScreen(on: boolean) {
     if (!mac) return;
-    this.win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: on, skipTransformProcessType: true });
+    for (const w of [this.win, this.glass]) w?.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: on, skipTransformProcessType: true });
   }
 
   private setFocusable(on: boolean) {
@@ -213,7 +247,10 @@ export class PerchWindow {
   private place() {
     const next = this.bounds();
     const now = this.win.getBounds();
-    if (next.x !== now.x || next.y !== now.y || next.width !== now.width || next.height !== now.height) this.win.setBounds(next);
+    if (next.x !== now.x || next.y !== now.y || next.width !== now.width || next.height !== now.height) {
+      this.win.setBounds(next);
+      if (this.frosted) this.frost(this.frosted);
+    }
   }
 
   /** False when the Dock is hidden or on a side; the nest then stands on the bottom of the screen. */

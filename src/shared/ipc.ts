@@ -26,7 +26,11 @@ export interface NestView {
   look: Look;
   /** Awake for a moment, to show its size while that is being changed. */
   pose: boolean;
+  /** A frosted window follows the bubble, so the bubble's own card lets a little of it through. */
+  glass: boolean;
 }
+/** Where the bubble is inside its window, in pixels. */
+export interface GlassRect { x: number; y: number; width: number; height: number; opacity: number }
 /** The address the page can play a clip from. */
 export const clipUrl = (file: string) => `chirp-clip://clip/${encodeURIComponent(file)}`;
 export type ClipboardHolds = 'text' | 'picture';
@@ -121,6 +125,8 @@ export interface ChirpApi {
   microphone(): Promise<boolean>;
   /** Horizontal distance since the drag began, or null when it ends. */
   drag(dx: number | null): void;
+  /** Where the frosted glass belongs, or null when there is no bubble. */
+  frost(at: GlassRect | null): void;
   /** Renderer has loaded and wants the current state. */
   ready(): void;
 }

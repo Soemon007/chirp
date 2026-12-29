@@ -95,3 +95,50 @@ nav:is(:root[data-contrast] *) { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 :root[data-calm] * { transition: none !important; }
+
+/* ---- on a Mac: System Settings ---- */
+:root[data-mac] { font-size: 13px; background: none; }
+:root[data-mac] body { background: none; }
+[data-mac] nav { width: 212px; padding: 52px 10px 12px; gap: 1px; border-right: 1px solid rgb(0 0 0 / 0.08); -webkit-app-region: drag; }
+[data-mac] nav button { gap: 8px; padding: 5px 8px; font-weight: 400; -webkit-app-region: no-drag; }
+[data-mac] nav button:hover { background: none; }
+[data-mac] nav button[aria-current] { background: var(--accent); }
+[data-mac] nav .icon, [data-mac] nav button[aria-current] .icon { width: 22px; height: 22px; padding: 3px; border-radius: 6px; color: #fff; background: var(--tile, #7d7d84); }
+[data-mac] nav [data-picture="folder"] { --tile: var(--folder); }
+[data-mac] nav [data-picture="bird"] { --tile: #3a4da3; }
+[data-mac] nav [data-picture="voice"] { --tile: #e0355a; }
+[data-mac] nav [data-picture="bell"] { --tile: #d93a30; }
+[data-mac] nav [data-picture="film"] { --tile: #8a45c9; }
+[data-mac] nav [data-picture="post"] { --tile: #1c8a4b; }
+[data-mac] nav [data-picture="access"] { --tile: #0a78e0; }
+[data-mac] main { background: var(--ground); padding: 0 20px 24px; }
+/* The heading is the window's title bar, and the settings slide away under it. */
+[data-mac] section header { position: sticky; top: 0; z-index: 2; margin: 0 -20px; padding: 14px 24px 12px; background: var(--frost-ground); backdrop-filter: var(--blur); -webkit-app-region: drag; }
+[data-mac] h2 { font-size: 17px; font-weight: 600; }
+[data-mac] :is(.hint, .problem, .folder-path) { font-size: 12px; }
+[data-mac] .card { border-color: rgb(0 0 0 / 0.07); padding: 0 14px; }
+[data-mac] .row { padding: 11px 0; min-height: 46px; }
+[data-mac] .text > label { font-weight: 400; }
+[data-mac] .folder { padding: 14px 0; }
+[data-mac] .folder-name { font-size: 15px; }
+[data-mac] :is(.plain, .primary, .keys, .link) { height: 28px; padding: 0 12px; font-weight: 500; }
+[data-mac] .link { padding: 0 8px; }
+[data-mac] input:is([type="text"], [type="password"]) { height: 30px; border-color: rgb(0 0 0 / 0.42); }
+[data-mac] .switch { width: 38px; height: 22px; background: #8f8f95; }
+[data-mac] .switch:checked { background: var(--accent); }
+[data-mac] .switch::before { left: 2px; top: 2px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
+[data-mac] .slider input::-webkit-slider-runnable-track { background: rgb(0 0 0 / 0.16); }
+[data-mac] .slider input::-webkit-slider-thumb { background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.3), 0 1px 4px rgb(0 0 0 / 0.28); }
+[data-mac] .choice span { padding: 3px 12px; font-weight: 500; }
+[data-mac] .choice label:hover input:not(:checked) + span { background: none; }
+[data-mac] .choice input:checked + span { background: #fff; color: var(--ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.16); }
+[data-mac] .choice input:focus-visible + span { box-shadow: var(--focus); }
+[data-mac][data-contrast] nav { background: var(--ground); border-color: var(--edge); }
+[data-mac][data-contrast] .choice input:checked + span { background: var(--accent); color: var(--on-accent); }
+[data-mac][data-contrast] .switch { background: var(--edge); }
+[data-mac][data-contrast] .switch:checked { background: var(--accent); }
+@media (max-width: 560px) {
+  /* Room for the window's own three buttons. */
+  [data-mac] nav { width: 92px; align-items: center; }
+}
+[data-mac][data-contrast] .card { margin-top: 2px; }

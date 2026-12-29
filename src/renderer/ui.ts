@@ -20,11 +20,13 @@ const PASTE = isMac ? 'Cmd+V' : 'Ctrl+V';
 const bubble = document.getElementById('bubble')!;
 const bird = new Bird(document.getElementById('bird')!);
 const shape = new Shape(bubble);
+document.documentElement.toggleAttribute('data-mac', isMac);
+if (isMac) shape.radius = 16;
 const perch = document.getElementById('perch')!;
 const dot = document.getElementById('dot') as HTMLButtonElement;
 const mute = document.getElementById('mute') as HTMLButtonElement;
 const chirp = window.chirp;
-let nest: NestView = { name: null, nap: false, sink: 0, replay: 'off', look: DEFAULTS, pose: false };
+let nest: NestView = { name: null, nap: false, sink: 0, replay: 'off', look: DEFAULTS, pose: false, glass: false };
 
 const button = (label: string, cls: string, onclick: () => void, props: Props = {}) =>
   h('button', { type: 'button', class: cls, onclick, ...props }, label);
@@ -657,6 +659,7 @@ function render(s: UiState) {
     bubble.classList.add('leaving');
     bubble.inert = true;
     hitTest();
+    frost();
     return;
   }
   // For a question the user asked for, the voice follows when it is ready.
@@ -681,7 +684,30 @@ function render(s: UiState) {
   }
   if (s.view === 'nudge' || newQuestion) speak(s.line, s.speech, s.standIn);
   hitTest();
+  frost();
 }
+
+let frostUntil = 0;
+let frostFrame = 0;
+
+/** Tells the frosted window where the bubble is, for as long as it may be moving. */
+function frost() {
+  if (!nest.glass) return;
+  frostUntil = performance.now() + 900;
+  cancelAnimationFrame(frostFrame);
+  let last = '';
+  const tick = () => {
+    const { x, y, width, height } = bubble.getBoundingClientRect();
+    // An opaque bubble needs no glass, and would show its edge.
+    const at = bubble.hidden || nest.look.contrast ? null : { x, y, width, height, opacity: Number(getComputedStyle(bubble).opacity) };
+    const key = JSON.stringify(at);
+    if (key !== last) chirp.frost(at);
+    last = key;
+    if (performance.now() < frostUntil) frostFrame = requestAnimationFrame(tick);
+  };
+  tick();
+}
+new ResizeObserver(frost).observe(bubble);
 
 function restart(el: HTMLElement, cls: string) {
   el.classList.remove('arriving', 'changing');
@@ -801,7 +827,9 @@ function showNest() {
 chirp.onNest((n) => {
   const before = nest;
   nest = n;
+  document.documentElement.toggleAttribute('data-glass', n.glass && !n.look.contrast);
   follow(n.look);
+  frost();
   dot.title = n.replay === 'paused' ? 'Replay paused. Click to start.' : `Keeping the last ${n.look.clipSeconds} seconds. Click to pause.`;
   dot.setAttribute('aria-label', dot.title);
   document.documentElement.style.setProperty('--sink', `${n.sink / n.look.size}px`);

@@ -10,7 +10,8 @@ const preview = (image: NativeImage, width: number) =>
 export class Camera {
   private readonly images = new WeakMap<Picture, NativeImage>();
 
-  constructor(private readonly win: BrowserWindow) {}
+  /** `glass` is the frosted window behind the bubble, on a Mac. */
+  constructor(private readonly win: BrowserWindow, private readonly glass: BrowserWindow | null = null) {}
 
   /** What the user is working on: the main screen without the taskbar. Null when the system won't allow it. */
   async screen(): Promise<Picture | null> {
@@ -72,12 +73,12 @@ export class Camera {
   /** Keeps the penguin out of its own screenshot. Only for a moment, or screen recordings would miss it too. */
   private async unseen<T>(work: () => Promise<T>): Promise<T> {
     if (!this.win.isVisible()) return work();
-    this.win.setContentProtection(true);
+    for (const w of [this.win, this.glass]) w?.setContentProtection(true);
     try {
       await new Promise((r) => setTimeout(r, 60));
       return await work();
     } finally {
-      this.win.setContentProtection(false);
+      for (const w of [this.win, this.glass]) if (w && !w.isDestroyed()) w.setContentProtection(false);
     }
   }
 }

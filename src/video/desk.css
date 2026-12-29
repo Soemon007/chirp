@@ -101,3 +101,16 @@ summary:hover { color: var(--ink); }
 @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .scene { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---- on a Mac: the header is the window's title bar ---- */
+:root[data-mac] { font-size: 13px; }
+[data-mac] .top { background: var(--frost); backdrop-filter: var(--blur); -webkit-app-region: drag; }
+[data-mac] header { padding-left: 88px; }
+[data-mac] :is(h1, h2) { font-size: 15px; font-weight: 600; }
+[data-mac] h3 { font-size: 13px; }
+[data-mac] :is(small, legend, fieldset label, summary, .timing label) { font-size: 12px; }
+[data-mac] section { border-color: rgb(0 0 0 / 0.07); }
+[data-mac] :is(button, select, input[type=number], input[type=text]) { height: 28px; font-weight: 500; }
+[data-mac] :is(select, input) { font-weight: 400; border-color: rgb(0 0 0 / 0.42); }
+[data-mac] button.glyph { width: 28px; }
+[data-mac] .item > summary { font-size: 13px; }

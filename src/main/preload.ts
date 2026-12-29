@@ -10,6 +10,7 @@ const api: ChirpApi = {
   setInteractive: (on) => ipcRenderer.send('chirp:interactive', on),
   microphone: () => ipcRenderer.invoke('chirp:microphone'),
   drag: (dx) => ipcRenderer.send('chirp:drag', dx),
+  frost: (at) => ipcRenderer.send('chirp:frost', at),
   ready: () => ipcRenderer.send('chirp:ready'),
 };
 contextBridge.exposeInMainWorld('chirp', api);

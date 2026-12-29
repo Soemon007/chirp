@@ -51,8 +51,29 @@
     --shadow: rgb(0 0 0 / 0.42);
   }
 }
+/* On a Mac: the system's own greys, blue and corners, and its frosted glass where a window lets it through. */
+:root[data-mac] {
+  --ink: #1d1d1f;
+  --muted: #66666b;
+  --ground: #f5f5f7;
+  --raised: rgb(0 0 0 / 0.06);
+  --raised-hover: rgb(0 0 0 / 0.1);
+  --line: rgb(0 0 0 / 0.1);
+  --edge: #8a8a8f;
+  --accent: #0068d6;
+  --accent-hover: #005bbd;
+  --accent-wash: #e6f0fc;
+  --shadow: rgb(0 0 0 / 0.18);
+  --radius: 8px;
+  --radius-large: 12px;
+  --frost: rgb(255 255 255 / 0.76);
+  --frost-ground: rgb(245 245 247 / 0.76);
+  --blur: saturate(1.8) blur(20px);
+}
+:root[data-mac] :is(button, input, select, textarea, a, summary, .tour-card) { -webkit-app-region: no-drag; }
+@media (prefers-reduced-transparency: reduce) { :root[data-mac] { --frost: #fff; --frost-ground: #f5f5f7; --blur: none; } }
 /* "Stronger contrast" in the settings. */
-:root[data-contrast] { --ink: #000; --muted: #20242f; --line: #6b7080; --edge: #000; --accent: #24368a; --accent-hover: #17256b; --danger: #8f1510; }
+:root[data-contrast] { --frost: #fff; --frost-ground: #f5f5f7; --blur: none; --ink: #000; --muted: #20242f; --line: #6b7080; --edge: #000; --accent: #24368a; --accent-hover: #17256b; --danger: #8f1510; }
 @media (prefers-color-scheme: dark) {
   :root[data-contrast] { --ink: #fff; --muted: #e3e6f1; --sheet: #0d0f17; --ground: #000; --line: #8d94ab; --edge: #fff; --accent: #c6d0ff; --accent-hover: #dde3ff; --danger: #ffc0ba; }
 }

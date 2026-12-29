@@ -1,4 +1,4 @@
-import type { UiAction } from '../shared/ipc';
+import type { GlassRect, UiAction } from '../shared/ipc';
 import type { Platform } from '../shared/types';
 import { categories, tones, type PostRequest } from '../posts/types';
 
@@ -100,4 +100,9 @@ export function parseAction(raw: unknown): UiAction | null {
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 20_000;
+export function parseRect(raw: unknown): GlassRect | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { x, y, width, height, opacity } = raw as Record<string, unknown>;
+  return num(x) && num(y) && num(width) && num(height) && num(opacity) ? { x, y, width, height, opacity } : null;
+}
 export const parseDrag = (raw: unknown): number | null => (num(raw) ? raw : null);

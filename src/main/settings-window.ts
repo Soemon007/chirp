@@ -42,7 +42,11 @@ export class SettingsWindow {
         width, height,
         // Beside the bubble where there is room, so that the penguin can be seen while its size changes.
         x: Math.max(area.x, Math.round(area.x + (area.width - 460 - width) / 2)), y: area.y + Math.round((area.height - height) / 2),
-        minWidth: 460, minHeight: 420, show: false, title: 'Chirp settings', backgroundColor: nativeTheme.shouldUseDarkColors ? '#171a27' : '#f3f4f8',
+        minWidth: 460, minHeight: 420, show: false, title: 'Chirp settings', 
+        ...(process.platform === 'darwin'
+          // The page leaves the sidebar clear, and the system frosts what is behind it.
+          ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 19, y: 19 }, vibrancy: 'sidebar' as const, backgroundColor: '#00000000' }
+          : { backgroundColor: nativeTheme.shouldUseDarkColors ? '#171a27' : '#f3f4f8' }),
         fullscreenable: false, icon: join(__dirname, 'renderer', 'assets', 'folder.png'),
         webPreferences: { preload: join(__dirname, 'settings-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false },
       }));

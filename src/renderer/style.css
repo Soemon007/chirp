@@ -134,7 +134,7 @@ html, body { height: 100%; background: transparent; overflow: hidden; user-selec
 .page { min-height: 0; display: flex; flex-direction: column; padding: 18px; border-radius: 14px; overflow: hidden auto; scroll-padding-bottom: 64px; }
 .page::-webkit-scrollbar { width: 0; }
 .shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: -1; pointer-events: none; filter: drop-shadow(0 1px 1px var(--shadow)) drop-shadow(0 8px 14px var(--shadow)); }
-.shape path { fill: var(--sheet); stroke: var(--line); stroke-width: 1; }
+.shape path { fill: var(--pane, var(--sheet)); stroke: var(--line); stroke-width: 1; }
 #bubble.arriving { animation: arrive 0.32s var(--out) 0.16s backwards; }
 #bubble.changing > .page > * { animation: settle 0.2s var(--out) backwards; }
 #bubble.leaving { opacity: 0; transform: scale(0.94); transition: opacity 0.12s linear, transform 0.14s ease-in; }
@@ -340,7 +340,7 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 .post-evidence ul { margin: 6px 0; padding-inline-start: 18px; }
 .post-evidence small { display: block; color: var(--muted); }
 /* A long form keeps its buttons in sight. */
-#bubble[data-view="post-scope"] .foot { position: sticky; bottom: -18px; margin: 14px -18px -18px; padding: 12px 18px; background: var(--sheet); border-top: 1px solid var(--line); }
+#bubble[data-view="post-scope"] .foot { position: sticky; bottom: -18px; margin: 14px -18px -18px; padding: 12px 18px; background: var(--foot, var(--sheet)); border-top: 1px solid var(--line); }
 .scribble { display: grid; gap: 10px; padding: 16px 0 6px; }
 .scribble i { height: 8px; border-radius: 4px; background: var(--raised-hover); animation: write 1.4s ease-in-out infinite alternate; }
 .scribble i:nth-child(2) { width: 92%; animation-delay: 0.18s; }
@@ -359,6 +359,24 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 [data-contrast] .shape path { stroke-width: 2.5; stroke: var(--edge); }
 [data-contrast] #dot:focus-visible { outline: 3px solid #0b57d0; }
 [data-contrast] .nest-front { background: #a83210; }
+
+/* ---- on a Mac ---- */
+[data-mac] .page { border-radius: 16px; }
+[data-mac] .line { font-size: 17px; }
+[data-mac] .title { font-size: 15px; }
+[data-mac] .shape path { stroke: rgb(0 0 0 / 0.14); }
+[data-mac] :is(.primary, .secondary, .plain, .tab, .link) { font-weight: 500; }
+[data-mac] .tab[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.16); }
+[data-mac] .nest-front :is(#dot, #mute) { font-weight: 400; }
+/* Frosted: the system blurs what is behind the bubble, and the card stays white enough to read on. */
+:root[data-mac][data-glass] { --pane: rgb(255 255 255 / 0.8); --muted: #56565b; --ground: rgb(255 255 255 / 0.6); --foot: rgb(248 248 249 / 0.94); }
+/* Glass cannot scale with the bubble, so here it only rises. */
+[data-glass] #bubble.arriving { animation-name: rise; }
+[data-glass] #bubble.leaving { transform: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-transparency: reduce) { :root[data-mac][data-glass] { --pane: #fff; --foot: #fff; --ground: #f5f5f7; } }
+[data-mac][data-contrast] .tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+[data-mac][data-contrast] .shape path { stroke: var(--edge); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
