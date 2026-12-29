@@ -110,7 +110,7 @@ Now the real thing. Open **Settings**, **Project** and paste your Sarvam key. If
 |---|---|---|
 | ![A fed-up penguin counts your commits and tells you to post](docs/screens/fed-up.png) | ![A sample LinkedIn draft in Hinglish with editing and evidence controls](docs/screens/v2-linkedin-hinglish.png) | ![The Write a post form, with category, writing style, dates, platform and language](docs/screens/v2-compose.png) |
 
-The pictures show sample mode, which works without a Sarvam key.
+The pictures show sample mode, which works without a Sarvam key. These have the Windows look, and the recording at the top has the Mac one.
 
 The [guide](docs/guide.md) covers the rest: [what makes it ask](docs/guide.md#when-it-asks), [project memory](docs/guide.md#project-memory), [posts with evidence](docs/guide.md#write-from-project-memory), [Video studio and “Hey Chirp”](docs/guide.md#make-a-video-from-a-verified-post), [instant replay and shorts](docs/guide.md#legacy-replay-and-shorts), and [settings](docs/guide.md#settings).
 
