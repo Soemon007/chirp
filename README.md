@@ -9,7 +9,7 @@
 
 [![Watch the two-minute Chirp demo video](docs/screens/demo-poster.png)](docs/demo.mp4?raw=true)
 
-Chirp is a small penguin that naps in your project folder, on the Mac Dock or the Windows taskbar. When you've fought one file for hours, undone something you built, or got new results, it wakes up and asks one question. Answer in Hindi, English, Tamil or Marathi, by voice or by typing. Chirp keeps your words in a build diary.
+Chirp is a small penguin that naps in your project folder, on the Windows taskbar or the Mac Dock. When you've fought one file for hours, undone something you built, or got new results, it wakes up and asks one question. Answer in Hindi, English, Tamil or Marathi, by voice or by typing. Chirp keeps your words in a build diary.
 
 When it's time to post, Chirp writes from that diary, in your own words, with your commits to get the details right. It drafts for X and LinkedIn, in Hinglish and English, and opens the site with the text filled in. You press Post yourself. It can also turn a post into a narrated video, upright or landscape, from screen clips you approve.
 
@@ -21,7 +21,9 @@ Built for the Sarvam Year-End Hackathon, resolution 07: Post More Online.
 
 ## Download
 
-| Windows 10 or 11 | Mac with Apple silicon |
+**Windows is Chirp's primary platform.** New features reach the Windows download first. The Mac download is one version behind, at 1.0.0.
+
+| Windows 10 or 11 (primary) | Mac with Apple silicon |
 |---|---|
 | **[Chirp-Setup.exe](https://github.com/Soemon007/chirp/releases/latest/download/Chirp-Setup.exe)** | **[Chirp-Mac.dmg](https://github.com/Soemon007/chirp/releases/latest/download/Chirp-Mac.dmg)** |
 
@@ -130,7 +132,7 @@ Chirp has no server and never posts for you. What you record, write and capture 
 
 ## Run it from the code
 
-This works on a Mac and on Windows 10 or 11. You need [Node.js 22 or newer](https://nodejs.org) and [Git](https://git-scm.com).
+This works on Windows 10 or 11 and on a Mac. You need [Node.js 22 or newer](https://nodejs.org) and [Git](https://git-scm.com).
 
 ```
 git clone https://github.com/Soemon007/chirp.git
