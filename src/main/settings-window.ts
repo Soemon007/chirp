@@ -27,7 +27,9 @@ export class SettingsWindow {
   constructor(private readonly view: () => SettingsView, act: (a: SettingsAction) => void) {
     ipcMain.on('settings:action', (e, raw: unknown) => {
       if (!this.win || e.senderFrame !== this.win.webContents.mainFrame) return;
-      if ((raw as { type?: unknown } | null)?.type === 'ready') { this.refresh(); return this.front(); }
+      const type = (raw as { type?: unknown } | null)?.type;
+      if (type === 'ready') return this.refresh();
+      if (type === 'filled') return this.front();
       const action = parseSettingsAction(raw);
       if (action) act(action);
     });
@@ -54,7 +56,7 @@ export class SettingsWindow {
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       win.webContents.on('will-navigate', (e) => e.preventDefault());
       win.on('closed', () => { this.win = null; });
-      // It comes forward when the page says it is ready. A page that never does is shown anyway.
+      // It comes forward once the page says it has been filled in. A page that never does is shown anyway.
       const late = setTimeout(() => this.front(), 4000);
       win.once('show', () => clearTimeout(late));
       win.once('closed', () => clearTimeout(late));
