@@ -18,7 +18,7 @@ Everything Chirp can do, in detail. For a quick look, start with the [README](..
 | Accessibility | Text size, stronger contrast, less movement |
 | General | Start with the computer, the tour, reset |
 
-The settings window works with the keyboard and with screen readers. Chirp follows the system's reduced motion setting, and its light or dark mode, on its own.
+The settings window works with the keyboard and with screen readers. Chirp follows the system's reduced motion setting on its own.
 
 ## When it asks
 

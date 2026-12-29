@@ -1,7 +1,8 @@
 /**
  * Chirp's look, shared by the bubble, the settings and the Video studio.
  * The neutrals and the blue come from the penguin's own feathers. Orange belongs to the folder, red to recording and errors.
- * Use these names instead of new colours, so that every window changes together. They follow the system's light or dark mode.
+ * Use these names instead of new colours, so that every window changes together.
+ * Chirp always stays light: main.ts sets that, so the dark values below go unused.
  */
 :root {
   color-scheme: light dark;
