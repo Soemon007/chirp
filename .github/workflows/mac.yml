@@ -38,8 +38,8 @@ jobs:
           CHIRP_HEY_RECORDING="$PWD/hey.wav" node scripts/smoke/smoke-video.mjs --capture
         timeout-minutes: 3
       - name: Make a video with it
-        run: node scripts/smoke/smoke-video.mjs --export
-        timeout-minutes: 3
+        run: node scripts/smoke/smoke-video.mjs --export --format=both
+        timeout-minutes: 6
       - name: Run it and commit something
         run: node scripts/smoke/smoke.mjs
         timeout-minutes: 4

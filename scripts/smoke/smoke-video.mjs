@@ -18,9 +18,18 @@ const requireEditorial = process.argv.includes('--editorial');
 const fast = process.argv.includes('--fast');
 const adaptive = process.argv.includes('--adaptive');
 const evidenceCard = process.argv.includes('--evidence-card');
+const retryguard = process.argv.includes('--retryguard');
+const savedVersion = process.argv.includes('--saved-v1') ? 1 : process.argv.includes('--saved-v2') ? 2 : null;
+const outputArg = process.argv.find((arg) => arg.startsWith('--output-dir='))?.slice('--output-dir='.length);
+const outputDir = outputArg ? resolve(outputArg) : null;
 const chosenPreset = process.argv.find((arg) => arg.startsWith('--preset='))?.slice('--preset='.length);
+const chosenFormat = process.argv.find((arg) => arg.startsWith('--format='))?.slice('--format='.length) ?? 'portrait_9_16';
+const dimensions = { portrait_9_16: [1080, 1920], landscape_16_9: [1920, 1080] };
 if ((requireLiveDirector && !prepared) || (liveCapture && prepared)) throw new Error('Use --live-director with --fixture and run --capture separately.');
+if (retryguard && (!prepared || evidenceCard)) throw new Error('Use --retryguard with a prepared RetryGuard fixture.');
+if (savedVersion && !prepared) throw new Error('Use --saved-v1 or --saved-v2 with a fixture that contains the corresponding saved storyboard.');
 if (chosenPreset && !['full_project', 'build_update'].includes(chosenPreset)) throw new Error('Choose full_project or build_update.');
+if (chosenFormat !== 'both' && !Object.hasOwn(dimensions, chosenFormat)) throw new Error('Choose portrait_9_16, landscape_16_9 or both.');
 if (prepared && exportSample && !chosenPreset) {
   for (const preset of ['full_project', 'build_update']) {
     await new Promise((resolve, reject) => {
@@ -190,10 +199,17 @@ try {
   }
   for (const preset of liveCapture ? [] : chosenPreset ? [chosenPreset] : ['full_project', 'build_update']) {
     assert.equal((await action({ type: 'sample', preset })).preset, preset);
-    const generated = await action({ type: 'generate' });
+    const generated = await action({ type: savedVersion ? 'state' : 'generate' });
     assert.ok(generated.plan?.beats.length >= 2, generated.status);
     assert.equal(generated.plan.sample, true);
-    if (prepared && evidenceCard) {
+    assert.equal(generated.plan.version, savedVersion ?? 2);
+    if (generated.plan.version === 2) {
+      assert.equal(generated.plan.hook.beatId, generated.plan.beats[0].id);
+      assert.ok(generated.plan.opening.displayTitle);
+    }
+    if (savedVersion) {
+      console.log(`Opened the saved V${savedVersion} storyboard without regenerating it.`);
+    } else if (prepared && evidenceCard) {
       assert.equal(generated.plan.director, requireLiveDirector ? 'sarvam-105b' : 'local');
       assert.equal(generated.media.length, 0);
       assert.equal(generated.plan.beats[0].assetId, null);
@@ -202,6 +218,20 @@ try {
       assert.doesNotMatch(lines, /Tidepool|84\s*ms|42\s*ms/);
       if (requireEditorial) assert.ok(generated.plan.beats.every((beat) => beat.spoken), generated.status);
       console.log(`${generated.plan.director}: ${lines}`);
+    } else if (retryguard) {
+      assert.equal(generated.plan.director, requireLiveDirector ? 'sarvam-105b' : 'local');
+      assert.equal(generated.media.filter((asset) => asset.kind === 'still').length, 4);
+      assert.equal(generated.media.filter((asset) => asset.kind === 'clip').length, 3);
+      const shots = generated.plan.beats.flatMap((beat) => beat.shots);
+      const picked = shots.map((shot) => ({ ...shot, label: generated.media.find((asset) => asset.id === shot.assetId)?.label }));
+      if (preset === 'full_project') {
+        assert.ok(generated.plan.beats.some((beat) => beat.role === 'reflection'), 'Use the verified takeaway');
+        assert.ok(generated.plan.beats.some((beat) => beat.shots.length > 1), 'Use multiple shots under one line');
+        assert.ok(picked.some((shot) => shot.role === 'process'), 'Include an implementation clip');
+      }
+      assert.ok(picked.every((shot) => generated.media.find((asset) => asset.id === shot.assetId)?.review === 'approved'));
+      for (const beat of generated.plan.beats) console.log(`${beat.role}: ${beat.spoken ?? beat.line}`);
+      console.log(picked.map((shot) => `${shot.role} / ${shot.label}`).join(' → '));
     } else if (prepared) {
       assert.equal(generated.plan.director, requireLiveDirector ? 'sarvam-105b' : 'local');
       assert.equal(generated.media.filter((asset) => asset.kind === 'still').length, 3);
@@ -227,38 +257,63 @@ try {
       assert.equal(edited.plan.beats[0].assetId, other.id);
     }
     if (speaks && (prepared || preset === 'build_update')) await action({ type: 'narration', mode: 'stock' });
-    if (fast || adaptive) await action({ type: 'align', enabled: true });
-    const result = await action({ type: 'preview' });
-    assert.ok(result.preview, result.status);
-    if (fast) assert.ok(result.syncedReveals > 0, result.status);
-    if (fast) console.log(`Speech-synced clip reveals: ${result.syncedReveals}`);
-    if (adaptive) {
-      assert.equal(result.syncedReveals, 3, 'Expected both outcome reveals and the numerical payoff on assembled speech timing');
-      console.log(`Speech-synced outcomes and metric: ${result.syncedReveals}`);
-    }
-    const playback = await until('portrait video playback', () => desk(`(() => {
-      const v = document.querySelector('video[src^="chirp-video://preview/"]');
-      return v?.readyState >= 2 && [v.videoWidth,v.videoHeight,v.duration,v.webkitAudioDecodedByteCount];
-    })()`));
-    assert.deepEqual(playback.slice(0, 2), [720, 1280]);
-    assert.ok(playback[2] > 0.8 && playback[2] <= (fast ? 28 : 60));
-    console.log(`${preset}: ${prepared ? 'directed' : 'edited'} and decoded ${playback[0]}×${playback[1]}, ${playback[2].toFixed(1)}s`);
-    if ((prepared || preset === 'build_update') && exportSample) {
-      const destination = join(profile, 'Chirp-Tidepool-Sample.mp4');
-      const exported = await action({ type: 'export' });
-      assert.match(exported.status, /^Exported /);
-      assert.ok((await stat(destination)).size > 1000);
-      const streams = probe(destination);
-      if (streams) {
-        const video = streams.find((stream) => stream.codec_type === 'video');
-        const audio = streams.find((stream) => stream.codec_type === 'audio');
-        assert.deepEqual([video.width, video.height, video.r_frame_rate], [1080, 1920, '30/1']);
-        if (speaks) assert.ok(audio, 'Narrated export must contain audio');
-        console.log('MP4 codecs: ' + streams.map((stream) => stream.codec_name).join(' and '));
+    if (fast || adaptive || retryguard && requireLiveDirector) await action({ type: 'align', enabled: true });
+    const reviewedPlan = (await action({ type: 'state' })).plan;
+    let narrationDuration;
+    for (const format of chosenFormat === 'both' ? Object.keys(dimensions) : [chosenFormat]) {
+      const selected = await action({ type: 'format', format });
+      assert.equal(selected.format, format);
+      assert.deepEqual(selected.plan, reviewedPlan, 'Changing formats must not regenerate or edit the storyboard');
+      const [width, height] = dimensions[format];
+      const result = await action({ type: 'preview' });
+      assert.ok(result.preview, result.status);
+      assert.ok(result.diagnostics?.beats.length, 'Preview should provide the compiled shot timeline');
+      assert.equal(result.diagnostics.format, format);
+      if (narrationDuration !== undefined) assert.equal(result.diagnostics.narrationDuration, narrationDuration);
+      narrationDuration = result.diagnostics.narrationDuration;
+      if (fast) assert.ok(result.syncedReveals > 0, result.status);
+      if (fast) console.log(`Speech-synced clip reveals: ${result.syncedReveals}`);
+      if (adaptive) {
+        assert.ok(result.syncedReveals >= 3, 'Expected both outcome reveals and the numerical payoff on assembled speech timing');
+        console.log(`Speech-synced outcomes and metric: ${result.syncedReveals}`);
       }
-      const output = prepared ? join(profile, `${evidenceCard ? 'Branchlog' : 'Tidepool'}-${preset}.mp4`) : destination;
-      if (prepared) await copyFile(destination, output);
-      console.log('Exported and decoded 1080×1920 sample. ' + output);
+      const playback = await until('preview playback', () => desk(`(() => {
+        const v = document.querySelector('video[src^="chirp-video://preview/"]');
+        return v?.readyState >= 2 && [v.videoWidth,v.videoHeight,v.duration,v.webkitAudioDecodedByteCount];
+      })()`));
+      assert.deepEqual(playback.slice(0, 2), [width * 2 / 3, height * 2 / 3]);
+      assert.ok(playback[2] > 0.8 && playback[2] <= (fast ? 28 : 60));
+      console.log(`${preset}: ${prepared ? 'directed' : 'edited'} and decoded ${playback[0]}×${playback[1]}, ${playback[2].toFixed(1)}s`);
+      if ((prepared || preset === 'build_update') && exportSample) {
+        const destination = join(profile, 'Chirp-Tidepool-Sample.mp4');
+        const exported = await action({ type: 'export' });
+        assert.match(exported.status, /^Exported /);
+        assert.ok((await stat(destination)).size > 1000);
+        const streams = probe(destination);
+        if (streams) {
+          const video = streams.find((stream) => stream.codec_type === 'video');
+          const audio = streams.find((stream) => stream.codec_type === 'audio');
+          assert.deepEqual([video.width, video.height, video.r_frame_rate], [width, height, '30/1']);
+          if (speaks) assert.ok(audio, 'Narrated export must contain audio');
+          console.log('MP4 codecs: ' + streams.map((stream) => stream.codec_name).join(' and '));
+        }
+        const name = (evidenceCard ? 'Branchlog' : retryguard ? 'RetryGuard' : 'Tidepool') + (savedVersion === 1 ? '-V1' : '');
+        if (outputDir) await mkdir(outputDir, { recursive: true });
+        const suffix = chosenFormat === 'both' || format === 'landscape_16_9' ? `-${format === 'landscape_16_9' ? '16x9' : '9x16'}` : '';
+        const output = prepared || outputDir ? join(outputDir ?? profile, `${name}-${preset}${suffix}.mp4`) : destination;
+        if (output !== destination) await copyFile(destination, output);
+        if (outputDir) {
+          const used = new Set(result.diagnostics.beats.flatMap((beat) => beat.shots.flatMap((shot) => [shot.assetId, shot.facecamId])));
+          await writeFile(join(outputDir, `${name}-${preset}${suffix}.json`), JSON.stringify({
+            plan: reviewedPlan, timeline: result.diagnostics, syncedReveals: result.syncedReveals, streams,
+            media: generated.media.map(({ id, label, review, expiresAt, eventId, relation }) => ({
+              id, label, review, eventId, relation, selection: used.has(id) ? 'rendered' : review !== 'approved' ?
+                'requires approval' : expiresAt && Date.parse(expiresAt) <= Date.now() ? 'expired' : 'no compiled shot needed this asset',
+            })),
+          }, null, 2) + '\n');
+        }
+        console.log(`Exported and decoded ${width}×${height} sample. ${output}`);
+      }
     }
   }
 } catch (failure) {

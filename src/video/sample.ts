@@ -22,6 +22,5 @@ export function samplePanel(panel: typeof tidepoolPanels[number]): Uint8Array {
   </svg>`);
 }
 
-export const shotNote = (asset: MediaAsset) => asset.origin === 'sample' ? 'Sample illustration'
-  : asset.relation === 'later_demo' ? `Later demo · ${asset.recordedAt.slice(0, 10)}`
-  : asset.relation === 'proof' ? 'Linked evidence' : 'Project footage';
+export const shotNote = (asset: MediaAsset) => asset.relation === 'later_demo' ? `Later demo · ${asset.recordedAt.slice(0, 10)}`
+  : asset.relation === 'proof' ? asset.origin === 'sample' ? 'Sample evidence' : 'Linked evidence' : undefined;

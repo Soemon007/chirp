@@ -77,7 +77,7 @@ jobs:
       - name: Run the installed app and commit something
         run: node scripts/smoke/smoke.mjs
       - name: Make a video with it
-        run: node scripts/smoke/smoke-video.mjs --export
+        run: node scripts/smoke/smoke-video.mjs --export --format=both
       - name: Remove it
         shell: pwsh
         run: |

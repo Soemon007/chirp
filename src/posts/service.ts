@@ -95,7 +95,7 @@ export class PostService {
     const approved = request.link?.trim() ? approvedUrl(request.link) : undefined;
     const before = digest(sources);
     const output = await this.ask('chirp_post_plan', planner,
-      'Choose an evidence-backed story. Select only supplied source IDs. Keep the story focused and do not treat inferred or unresolved claims as confirmed. Include up to 14 items, in chronological order for milestones. Use empty question unless one specific developer answer would materially improve the story. Suggest up to two relevant hashtags.',
+      'Choose one evidence-backed story. Find the most specific interesting moment for the hook, then select the project context, consequential obstacle or decision, observed result, and distinct learning where supported. Use event relationships to understand why the work changed. Prefer one source per recurring claim. Keep experiment conditions and demo limitations. Select only supplied source IDs. Do not treat inferred or unresolved claims as confirmed. Include up to 14 items, in chronological order for milestones. Use empty question unless one specific developer answer would materially improve the story. Suggest up to two relevant hashtags.',
       { category: categories[request.category], progression: progressions[request.category], coverage, sources });
     if (typeof output.theme !== 'string' || !output.theme.trim() || typeof output.audience !== 'string' ||
       typeof output.hook !== 'string' || typeof output.question !== 'string' || !Array.isArray(output.items) || !Array.isArray(output.hashtags)) {
@@ -178,7 +178,10 @@ export class PostService {
     const facts = bundle.sources.filter((source) => ids.includes(source.entity_id));
     if (!facts.length || facts.length !== new Set(ids).size) throw new PostProblem('The video sources have changed.');
     return { projectId: this.project, planId: id, draftId: revisionId, title: plan.story.central_theme, category: plan.post_type,
-      language: saved.language, draft: String(saved.text), facts, fingerprint: digest([revisionId, bundle.fingerprint, ids]) };
+      projectName: this.store.projectName(this.project), language: saved.language, draft: String(saved.text), facts,
+      relations: bundle.sources.filter((source) => source.entity_type === 'event_relation' &&
+        facts.some((fact) => fact.eventId === source.eventId) && facts.some((fact) => fact.eventId === source.relatedEventId)),
+      fingerprint: digest([revisionId, bundle.fingerprint, ids]) };
   }
 
   resume(id: string) {
@@ -199,7 +202,7 @@ export class PostService {
     let revision = '';
     for (let attempt = 0; attempt < 2; attempt++) {
       const output = await this.ask('chirp_post_draft', writer,
-        'Write only the requested post text from the Post Plan. Use a natural opening and a single theme. Use first person only for actions or experiences supported by a developer statement. Preserve uncertainty and reported lifecycle. Compare measurements only when conditions and units match. Use approved links only. Include every required tag. X has a weighted limit of 280 including links and tags.',
+        'Write only the requested post text from the Post Plan. Open on a specific observation, result, or question that the evidence supports. Establish just enough context, show why the decision or obstacle mattered, share the outcome and close on a distinct learning where supported. Connect events only where supported. Avoid reciting the memory entries or repeating the payoff. Preserve synthetic or demo conditions and reported lifecycle. Use first person only for supported developer actions or experiences. Compare measurements only when conditions and units match. Use relevant approved links only and include every required tag. For X, fit one central story within its weighted limit of 280 including links and tags.',
         { plan: { ...plan, presentation: { ...plan.presentation, platform, language } }, facts: bundle.sources,
           coverage: bundle.coverage, requiredTags: bundle.required, revision });
       if (typeof output.text !== 'string' || !output.text.trim()) throw new PostProblem('Sarvam did not return post text.');

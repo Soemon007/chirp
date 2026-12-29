@@ -1,9 +1,11 @@
 import type { Shot } from '../core/story';
 import type { AudioPart, CaptureRegion, StoryAudio, StoryRender } from '../video/types';
+import type { TimelineDiagnostics } from '../video/timeline';
 
 /** What the hidden studio window makes: a finished video and a small still of it. */
 export interface Footage { bytes: Uint8Array; /** data: URL */ poster: string; seconds: number; width?: number; height?: number; audio?: boolean; syncedReveals?: number;
-  storyAudio?: Pick<StoryAudio, 'frames' | 'speechEnds'> }
+  storyAudio?: Pick<StoryAudio, 'frames' | 'speechEnds' | 'pausesMs'>;
+  diagnostics?: TimelineDiagnostics }
 
 export type StudioJob =
   /** Set this moment apart, in case it turns out to matter. */
