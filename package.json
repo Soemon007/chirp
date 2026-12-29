@@ -1,7 +1,7 @@
 {
   "name": "chirp",
   "productName": "Chirp",
-  "version": "0.4.1",
+  "version": "1.0.1",
   "description": "A penguin on the taskbar or Dock that asks what just happened while you build, and turns your answers into posts.",
   "license": "MIT",
   "repository": "github:Soemon007/chirp",
@@ -13,6 +13,7 @@
     "start": "npm run build && electron .",
     "demo": "npm run build && electron . --demo",
     "fixture:video": "node scripts/smoke/create-video-fixture.mjs",
+    "judge": "npm run build && electron . --judge",
     "preview": "npm run build && electron . --preview",
     "package:mac-preview": "npm run build && node scripts/package/package.mjs preview",
     "package:mac": "npm run build && node scripts/package/package.mjs mac && bash scripts/package/dmg.sh",

@@ -23,7 +23,7 @@ function make(posts?: () => PostService | null) {
   const log: string[] = [];
   const states: UiState[] = [];
   const diary = new Diary();
-  const transcribe = vi.fn(async (_r: Recording, _names: string[]) => 'timezone galat tha');
+  const transcribe = vi.fn(async (_r: Recording, _names: string[], _hears?: string) => 'timezone galat tha');
   const given: DiaryEntry[][] = [];
   const deps = {
     posts,
@@ -47,6 +47,7 @@ function make(posts?: () => PostService | null) {
     diary: () => diary,
     recentWork: vi.fn(async () => ctx),
     postPicture: () => null,
+    hears: () => 'tamil' as const,
     names: () => ['demo'],
     setup: () => ({ hasKey: true, folder: 'f' }),
     binClip: vi.fn(),
@@ -271,7 +272,7 @@ describe('the diary', () => {
     c.handle(clip);
     expect(c.state).toMatchObject({ phase: 'hearing' });
     await tick();
-    expect(transcribe).toHaveBeenCalledWith({ bytes: clip.bytes, mimeType: 'audio/wav' }, ['demo']);
+    expect(transcribe).toHaveBeenCalledWith({ bytes: clip.bytes, mimeType: 'audio/wav' }, ['demo'], 'tamil');
     expect(c.state).toMatchObject({ phase: 'heard', heard: 'timezone galat tha' });
     expect(diary.all()).toEqual([]); // nothing is kept until the user says so
     c.handle({ type: 'answer', text: 'Timezone galat tha.' });

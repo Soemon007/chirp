@@ -39,6 +39,8 @@ export interface Decision {
 }
 
 export type Language = 'hinglish' | 'english';
+/** What the user answers in. `hindi` leaves it to Saaras, which tells Hindi, English and the mix apart by itself. */
+export type Hears = 'hindi' | 'tamil' | 'marathi';
 
 /** How the character should sound right now. */
 export interface Tone {
@@ -120,7 +122,7 @@ export interface Brain {
   /** One question about the moment. Never throws. */
   ask(moment: Moment, project: string, language: Language): Promise<Line>;
   /** Turns a spoken answer into text. `names` are project words that are easy to mishear. */
-  transcribe(recording: Recording, names: string[]): Promise<string>;
+  transcribe(recording: Recording, names: string[], hears?: Hears): Promise<string>;
   /** Writes from the diary first, with the activity as proof. */
   draft(ctx: ActivityContext, diary?: DiaryEntry[]): Promise<Drafts>;
 }

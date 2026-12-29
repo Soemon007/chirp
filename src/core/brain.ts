@@ -1,6 +1,6 @@
 import {
   pushiness, X_LIMIT,
-  type ActivityContext, type Brain, type Decision, type DiaryEntry, type Drafts, type Language, type Line, type Moment, type PostText, type Recording, type Speech, type Tone,
+  type ActivityContext, type Brain, type Decision, type DiaryEntry, type Drafts, type Hears, Language, type Line, type Moment, type PostText, type Recording, type Speech, type Tone,
 } from '../shared/types';
 import {
   activityMessage, contextForModel, DECIDE, DRAFT_SCHEMA, draftSystem, LINE_SCHEMA, lineMessage, lineSystem,
@@ -181,8 +181,8 @@ export class SarvamBrain implements Brain {
     }
   }
 
-  transcribe(recording: Recording, names: string[]): Promise<string> {
-    return this.#client.transcribe(recording, names);
+  transcribe(recording: Recording, names: string[], hears: Hears = 'hindi'): Promise<string> {
+    return this.#client.transcribe(recording, names, hears);
   }
 
   /** Writes both languages at once. Throws SarvamError only when neither worked; show its `friendly` text. */

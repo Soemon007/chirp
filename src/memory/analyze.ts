@@ -144,7 +144,7 @@ export class MemoryAnalyzer {
     answer: string; question: string; target: string | null; context: string | null; aspects: { key: string; name: string }[];
   }): Promise<ReplyAnalysis> {
     const result = await this.request<ReplyAnalysis>('chirp_reply', reply,
-      'Capture only information stated in the developer answer. Preserve uncertainty and distinguish plans from actions. Use the evidence ID answer. The question and context are background and are not evidence. Use none for ambiguous replies. Confirm, correct or reject only if the answer directly resolves the target claim. For a correction give the corrected fact, without fabricating missing details. Capture stated approaches, experiments, outcomes, measurements, reflections and learnings. Include only directly relevant aspect keys from the supplied list.', input);
+      'Capture only information stated in the developer answer, which may be in Hindi, Tamil, Marathi, English or a mix. Preserve uncertainty and distinguish plans from actions. Use the evidence ID answer. The question and context are background and are not evidence. Use none for ambiguous replies. Confirm, correct or reject only if the answer directly resolves the target claim. For a correction give the corrected fact, without fabricating missing details. Capture stated approaches, experiments, outcomes, measurements, reflections and learnings. Include only directly relevant aspect keys from the supplied list.', input);
     const sources = new Map<string, Evidence>([['answer', { id: 'answer', source: 'conversation', ref: '', excerpt: input.answer }]]);
     const claims = result.claims.slice(0, 6).flatMap((item) => {
       const grounded = ground(item, sources, true);

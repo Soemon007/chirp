@@ -4,6 +4,8 @@ import { icon, type IconName } from '../shared/icons';
 import type { SettingsAction, SettingsView } from '../shared/settings-ipc';
 
 const mac = navigator.userAgent.includes('Macintosh');
+document.documentElement.toggleAttribute('data-mac', mac);
+document.documentElement.toggleAttribute('data-windows', navigator.userAgent.includes('Windows'));
 const nav = document.querySelector('nav')!;
 const main = document.querySelector('main')!;
 const send = (a: SettingsAction) => window.settings.send(a);
@@ -94,7 +96,8 @@ function folderRow() {
   const change = h('button', { type: 'button', class: 'plain', onclick: () => send({ type: 'folder' }) });
   updates.push((v) => {
     name.textContent = v.folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? 'No project folder yet';
-    path.textContent = v.folder ?? 'Choose the folder with your Git repository, or drop it on the penguin.';
+    // The line runs from the right so a long path loses its start; the mark keeps the first slash in front.
+    path.textContent = v.folder ? `\u200e${v.folder}` : 'Choose the folder with your Git repository, or drop it on the penguin.';
     where.title = v.folder ?? '';
     where.classList.toggle('empty', !v.folder);
     picture.classList.toggle('empty', !v.folder);
@@ -170,8 +173,9 @@ const SECTIONS: [name: string, icon: IconName, about: string, rows: HTMLElement[
     toggle('nap', mac ? 'Nap on the Dock' : 'Nap on the taskbar', 'Off, it hides completely until it has something to say.'),
     only((v) => v.moved, row('Position', 'Drag the penguin along the edge to move it.', null, (ids) => h('button', { type: 'button', id: ids.control, class: 'plain', onclick: () => send({ type: 'reset-spot' }) }, 'Put it back'))),
   ]],
-  ['Voice', 'voice', 'What Chirp sounds like.', [
+  ['Voice', 'voice', 'What Chirp sounds like, and what it listens for.', [
     choice('language', 'Chirp speaks', '', [['hinglish', 'Hinglish'], ['english', 'English']]),
+    choice('hears', 'You answer in', 'For spoken answers. English words in between are fine.', [['hindi', 'Hindi or English'], ['tamil', 'Tamil'], ['marathi', 'Marathi']]),
     toggle('voice', 'Speak out loud', 'The words are always in the bubble too.'),
     slider('volume', 'Volume'),
   ]],
@@ -213,7 +217,11 @@ const SECTIONS: [name: string, icon: IconName, about: string, rows: HTMLElement[
   ]],
 ];
 
+/** The sidebar's headings, by the section that each comes before. */
+const GROUPS: Record<number, string> = { 0: 'Chirp', 3: 'While you build', 6: 'This computer' };
+
 const links = SECTIONS.map(([name, picture, about, rows], i) => {
+  if (GROUPS[i]) nav.append(h('p', { 'aria-hidden': 'true' }, GROUPS[i]));
   const section = h('section', { id: `s${i}`, 'aria-labelledby': `h${i}` },
     h('header', {}, h('h2', { id: `h${i}` }, name), h('p', { class: 'hint' }, about)), h('div', { class: 'card' }, ...rows));
   main.append(section);

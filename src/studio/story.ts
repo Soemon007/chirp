@@ -1,15 +1,18 @@
 import {
-  ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat,
+  ALL_FORMATS, AudioBufferSource, AudioSampleSink, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat,
   Output, canEncodeAudio, canEncodeVideo,
 } from 'mediabunny';
 import type { Footage } from '../shared/studio';
 import type { AudioPart, SpokenWord, StoryRender } from '../video/types';
-import { spokenLine } from '../video/types';
-import { clipTime, compactSpeech, creatorSpeed, pcmWav, revealFrame, storyFps, storySampleRate, storySamplesPerFrame } from '../video/pacing';
+import { spokenLine, videoFormats } from '../video/types';
+import { captionCueBreaks, compactSpeech, pcmWav, storyFps, storySampleRate, storySamplesPerFrame } from '../video/pacing';
+import { compileTimeline, mixShutter, sourceTime } from '../video/timeline';
+import { openingTitle, storyStyle } from '../video/storyboard';
+import { face, lines, paintScene } from './creator-scenes';
+import { landscapeCaption, paintLandscape } from './landscape-scene';
 import { toDataUrl } from './still';
 
 const FPS = storyFps;
-const font = '-apple-system, "Segoe UI", "Nirmala UI", sans-serif';
 const makeInput = (bytes: Uint8Array) => new Input({ formats: ALL_FORMATS, source: new BlobSource(new Blob([new Uint8Array(bytes)])) });
 
 async function bitmap(bytes: Uint8Array, mime: string) {
@@ -27,7 +30,7 @@ function releaseImage(image: ImageBitmap | HTMLImageElement | null) {
   if (image instanceof ImageBitmap) image.close();
 }
 
-export async function probeMedia(bytes: Uint8Array, mime: string): Promise<Footage> {
+export async function probeMedia(bytes: Uint8Array, mime: string, final = false): Promise<Footage> {
   const small = new OffscreenCanvas(480, 1);
   const paint = (image: CanvasImageSource, width: number, height: number) => {
     small.height = Math.max(1, Math.round(480 * height / width));
@@ -53,43 +56,31 @@ export async function probeMedia(bytes: Uint8Array, mime: string): Promise<Foota
     paint(picture.canvas, picture.canvas.width, picture.canvas.height);
     const audio = await input.getPrimaryAudioTrack();
     if (audio && !(await audio.canDecode())) throw new Error('The audio track cannot be decoded.');
+    if (final) {
+      if (!(await frames.getCanvas(first + Math.max(0, seconds - 0.15)))) throw new Error('The last video frames could not be decoded.');
+      if (audio) {
+        const sink = new AudioSampleSink(audio);
+        const sample = await sink.getSample((await audio.getFirstTimestamp()) + seconds / 2);
+        if (!sample) throw new Error('The audio stream could not be decoded.');
+        sample.close();
+      }
+    }
     return { bytes: new Uint8Array(), poster: await toDataUrl(small), seconds, width: picture.canvas.width, height: picture.canvas.height, audio: !!audio };
   } finally { input.dispose(); }
 }
 
-function lines(ctx: OffscreenCanvasRenderingContext2D, text: string, width: number): string[] {
-  const result: string[] = [];
-  let line = '';
-  for (const word of text.trim().split(/\s+/u)) {
-    const next = line ? line + ' ' + word : word;
-    if (line && ctx.measureText(next).width > width) { result.push(line); line = word; }
-    else line = next;
-  }
-  if (line) result.push(line);
-  return result;
-}
-
-function write(ctx: OffscreenCanvasRenderingContext2D, value: string, x: number, y: number, width: number, size: number,
-  maximum: number, color: string) {
-  ctx.font = `600 ${size}px ${font}`;
-  ctx.fillStyle = color;
-  const wrapped = lines(ctx, value, width);
-  wrapped.slice(0, maximum).forEach((line, i) => {
-    const clipped = i === maximum - 1 && wrapped.length > maximum;
-    ctx.fillText(clipped ? line + '…' : line, x, y + size * 1.24 * i, width);
-  });
-}
-
-function captions(ctx: OffscreenCanvasRenderingContext2D, value: string) {
-  ctx.font = `600 52px ${font}`;
+function captions(ctx: OffscreenCanvasRenderingContext2D, value: string, breaks: ReadonlySet<number>, wide: boolean) {
+  face(ctx, wide ? landscapeCaption.size : 52);
+  const width = wide ? landscapeCaption.width - 2 * landscapeCaption.inset : 818;
   const groups: string[] = [];
   const words = value.trim().split(/\s+/u);
   for (let i = 0; i < words.length;) {
     const first = i;
     let group = '';
-    while (i < words.length && i - first < 6) {
+    while (i < words.length && i - first < (wide ? 9 : 6)) {
+      if (i > first && breaks.has(i)) break;
       const next = group ? group + ' ' + words[i]! : words[i]!;
-      if (group && lines(ctx, next, 866).length > 2) break;
+      if (group && lines(ctx, next, width).length > 2) break;
       group = next;
       i++;
     }
@@ -98,12 +89,7 @@ function captions(ctx: OffscreenCanvasRenderingContext2D, value: string) {
   return groups;
 }
 
-/** Use word timestamps only when they line up with the approved spoken text. */
-function captionEnds(groups: string[], words: SpokenWord[] | undefined, duration: number) {
-  if (!words?.length || words.at(-1)!.end > duration + 0.12) return null;
-  const normalize = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-  const script = groups.join(' ').split(/\s+/u).map(normalize);
-  if (script.length !== words.length || script.some((word, index) => word !== normalize(words[index]!.text))) return null;
+function captionEnds(groups: string[], words: SpokenWord[], duration: number) {
   let index = 0;
   return groups.map((group) => {
     index += group.split(/\s+/u).length;
@@ -111,21 +97,17 @@ function captionEnds(groups: string[], words: SpokenWord[] | undefined, duration
   });
 }
 
-function drawMedia(ctx: OffscreenCanvasRenderingContext2D, image: CanvasImageSource, width: number, height: number) {
-  const scale = Math.min(904 / width, 910 / height);
-  const w = width * scale, h = height * scale;
-  ctx.drawImage(image, (1080 - w) / 2, 810 - h / 2, w, h);
-}
-
 /** Trim each take before inserting the intentional pauses. The returned WAV is the edit's clock. */
 export async function assembleNarration(parts: AudioPart[][]): Promise<Footage> {
   const context = new OfflineAudioContext(1, 1, storySampleRate);
   const sections: { audio: Float32Array; start: number }[] = [];
   const frames: number[] = [], speechEnds: number[] = [];
+  const pausesMs: number[][] = [];
   let cursor = 0;
   for (const beat of parts) {
     const start = cursor;
     let speechEnd = start;
+    const holds: number[] = [];
     for (const part of beat) {
       const decoded = await context.decodeAudioData(new Uint8Array(part.bytes).buffer);
       const mono = decoded.getChannelData(0).slice();
@@ -137,121 +119,141 @@ export async function assembleNarration(parts: AudioPart[][]): Promise<Footage> 
       sections.push({ audio, start: cursor });
       speechEnd = cursor + audio.length;
       cursor = speechEnd + Math.round(storySampleRate * Math.min(500, Math.max(0, part.pauseAfterMs)) / 1000);
+      holds.push((cursor - speechEnd) / storySampleRate * 1000);
     }
     const count = Math.max(1, Math.ceil((cursor - start) / storySamplesPerFrame));
     speechEnds.push((speechEnd - start) / storySampleRate);
     frames.push(count);
     cursor = start + count * storySamplesPerFrame;
+    if (holds.length) holds[holds.length - 1] = (cursor - speechEnd) / storySampleRate * 1000;
+    pausesMs.push(holds.map((ms) => Math.round(ms)));
     if (cursor > 90 * storySampleRate) throw new Error('Keep the total timeline under 90 seconds.');
   }
   const samples = new Int16Array(cursor);
   for (const { audio, start } of sections) for (let i = 0; i < audio.length; i++) samples[start + i] = Math.round(audio[i]! * 32767);
-  return { bytes: pcmWav(samples), poster: '', seconds: cursor / storySampleRate, storyAudio: { frames, speechEnds } };
+  return { bytes: pcmWav(samples), poster: '', seconds: cursor / storySampleRate, storyAudio: { frames, speechEnds, pausesMs } };
 }
 
-/** Encodes one timeline at either output size. Source clips contribute pixels only. */
+async function mediaFrames(media: RenderShotMedia | undefined, times: number[]) {
+  const still = media?.kind === 'still' ? await bitmap(media.bytes, media.mime) : null;
+  const input = media?.kind === 'clip' ? makeInput(media.bytes) : null;
+  try {
+    const track = await input?.getPrimaryVideoTrack();
+    if (input && !track) throw new Error('The selected shot has no video track.');
+    const first = await track?.getFirstTimestamp() ?? 0;
+    const frames = track ? new CanvasSink(track, { poolSize: 2 }).canvasesAtTimestamps(times.map((time) => first + time)) : undefined;
+    let last: OffscreenCanvas | HTMLCanvasElement | null = null;
+    return {
+      async next() {
+        const next = (await frames?.next())?.value;
+        if (next) last = next.canvas;
+        const image = still ?? last;
+        return image ? { image, width: image.width, height: image.height } : undefined;
+      },
+      async close() {
+        try { await frames?.return(undefined); }
+        finally { releaseImage(still); input?.dispose(); }
+      },
+    };
+  } catch (error) {
+    releaseImage(still);
+    input?.dispose();
+    throw error;
+  }
+}
+
+type RenderShotMedia = NonNullable<StoryRender['shots'][number]['visuals'][number]['media']>;
+
+/** Encodes at preview or export size. Only the clean narration and compiled effects enter the mix. */
 export async function renderStory(edit: StoryRender, signal: AbortSignal, progress: (part: number) => void): Promise<Footage> {
-  const height = edit.height, width = height * 9 / 16;
+  const target = videoFormats[edit.format];
+  const scale = edit.preview ? 2 / 3 : 1;
+  const width = target.width * scale, height = target.height * scale;
+  const wide = edit.format === 'landscape_16_9';
+  const paint = wide ? paintLandscape : paintScene;
+  const style = storyStyle(edit.style);
+  style.reducedMotion ||= matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const timeline = compileTimeline({ ...edit, style });
   const canvas = new OffscreenCanvas(width, height);
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(width / 1080, height / 1920);
+  const ctx = canvas.getContext('2d', { alpha: false })!;
+  ctx.scale(scale, scale);
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const codec = await canEncodeVideo('avc', { width, height }) ? 'avc' : 'vp9';
-  const video = new CanvasSource(canvas, { codec, bitrate: height === 1920 ? 5_000_000 : 2_500_000, keyFrameInterval: 2 });
+  const video = new CanvasSource(canvas, { codec, bitrate: edit.preview ? 2_500_000 : 5_000_000, keyFrameInterval: 2 });
   output.addVideoTrack(video, { frameRate: FPS });
-  const hasAudio = !!edit.audio;
-  const counts = edit.audio?.frames ?? edit.shots.map((shot) => Math.ceil(FPS * Math.max(0.8, shot.beat.seconds / creatorSpeed)));
-  const total = counts.reduce((sum, count) => sum + count, 0);
-  if (total < 1 || total > 90 * FPS) throw new Error('Keep the total timeline between one and 90 seconds.');
-  let audio: AudioBufferSource | undefined;
-  if (hasAudio) {
-    const config = { sampleRate: storySampleRate, numberOfChannels: 1, bitrate: 128000 };
-    audio = new AudioBufferSource({ codec: await canEncodeAudio('aac', config) ? 'aac' : 'opus', bitrate: config.bitrate });
-    output.addAudioTrack(audio);
-  }
-  let frame = 0, poster = '', syncedReveals = 0;
+  const hasAudio = !!edit.audio || timeline.effects.some((effect) => effect.gain > 0);
+  const opening = openingTitle(edit.opening, edit.title);
+  const config = { sampleRate: storySampleRate, numberOfChannels: 1, bitrate: 128000 };
+  const audio = hasAudio ? new AudioBufferSource({ codec: await canEncodeAudio('aac', config) ? 'aac' : 'opus', bitrate: config.bitrate }) : undefined;
+  if (audio) output.addAudioTrack(audio);
+  let frame = 0, poster = '';
   signal.throwIfAborted();
   await output.start();
   try {
-    if (audio && edit.audio) {
+    if (audio) {
       const context = new OfflineAudioContext(1, 1, storySampleRate);
-      const mix = await context.decodeAudioData(new Uint8Array(edit.audio.bytes).buffer);
+      const mix = context.createBuffer(1, timeline.frames * storySamplesPerFrame, storySampleRate);
+      const samples = mix.getChannelData(0);
+      if (edit.audio) {
+        const clean = await context.decodeAudioData(new Uint8Array(edit.audio.bytes).buffer);
+        samples.set(clean.getChannelData(0).subarray(0, samples.length));
+      }
+      mixShutter(samples, timeline.effects);
+      signal.throwIfAborted();
       await audio.add(mix);
       audio.close();
     }
-    for (const [index, shot] of edit.shots.entries()) {
-      signal.throwIfAborted();
-      const count = counts[index]!;
-      const picture = shot.media?.kind === 'still' ? await bitmap(shot.media.bytes, shot.media.mime) : null;
-      const input = shot.media?.kind === 'clip' ? makeInput(shot.media.bytes) : null;
-      const track = await input?.getPrimaryVideoTrack();
-      if (input && !track) { input.dispose(); throw new Error('The selected shot has no video track.'); }
-      const start = track ? (await track.getFirstTimestamp()) + shot.beat.from : 0;
-      const span = Math.max(0, shot.beat.to - shot.beat.from - 1 / FPS);
-      const offset = frame / FPS, end = offset + count / FPS;
-      const words = edit.audio?.words?.filter((word) => (word.start + word.end) / 2 >= offset && (word.start + word.end) / 2 < end)
-        .map((word) => ({ ...word, start: Math.max(0, word.start - offset), end: Math.min(end, word.end) - offset }));
-      const marker = shot.reveal;
-      const markedFrame = marker && words && track && marker.at >= shot.beat.from && marker.at <= shot.beat.from + span
-        ? revealFrame(marker.phrases, words, FPS, count / FPS) : undefined;
-      const cue = marker && markedFrame !== undefined && markedFrame < count
-        ? { frame: markedFrame, at: marker.at - shot.beat.from } : undefined;
-      const metricFrame = shot.metric && words ? revealFrame([shot.metric.phrase], words, FPS, count / FPS) : undefined;
-      if (cue || metricFrame !== undefined) syncedReveals++;
-      const times = Array.from({ length: count }, (_, i) => start + clipTime(i, FPS, span, cue));
-      const frames = track ? new CanvasSink(track, { poolSize: 2 }).canvasesAtTimestamps(times) : null;
-      const groups = captions(ctx, spokenLine(shot.beat));
-      const ends = captionEnds(groups, words, count / FPS);
-      try {
-        let last: OffscreenCanvas | HTMLCanvasElement | null = null;
-        for (let i = 0; i < count; i++) {
-          signal.throwIfAborted();
-          const next = (await frames?.next())?.value;
-          if (next) last = next.canvas;
-          ctx.fillStyle = '#101418';
-          ctx.fillRect(0, 0, 1080, 1920);
-          if (edit.sample) write(ctx, 'SAMPLE PROJECT', 88, 155, 900, 32, 1, '#FFB547');
-          write(ctx, index === 0 && i < FPS * 0.65 ? edit.title : shot.beat.label, 88, edit.sample ? 240 : 195, 890, 59, 2, '#FAF8F2');
-          if (picture) drawMedia(ctx, picture, picture.width, picture.height);
-          else if (last) drawMedia(ctx, last, last.width, last.height);
-          else {
-            ctx.fillStyle = '#1f272e';
-            ctx.fillRect(88, 420, 904, 760);
-            write(ctx, 'PROJECT EVIDENCE', 136, 565, 790, 34, 1, '#FFB547');
-            write(ctx, shot.beat.line, 136, 700, 790, 61, 6, '#FAF8F2');
+    for (const beat of timeline.beats) {
+      const count = beat.to - beat.from;
+      const boundaries = captionCueBreaks(beat.words, beat.scenes.flatMap((scene) => scene.visual?.reveal?.outcome && scene.cue ?
+        [scene.from + scene.cue.frame] : []));
+      const groups = captions(ctx, spokenLine(beat.shot.beat), boundaries, wide);
+      const ends = beat.captionsAligned ? captionEnds(groups, beat.words, count / FPS) : null;
+      for (const scene of beat.scenes) {
+        signal.throwIfAborted();
+        const length = scene.to - scene.from;
+        const times = Array.from({ length }, (_, i) => sourceTime(scene, i));
+        const main = await mediaFrames(scene.visual?.media, times);
+        let inset: Awaited<ReturnType<typeof mediaFrames>> | undefined;
+        try {
+          if (scene.visual?.facecam) {
+            const facecamSeconds = scene.visual.facecam.seconds ?? 0;
+            inset = await mediaFrames(scene.visual.facecam, times.map((_, i) => Math.min(Math.max(0, facecamSeconds - 1 / FPS), i / FPS)));
           }
-          if (shot.media?.note) write(ctx, shot.media.note, 88, 1295, 890, 33, 1, '#FFB547');
-          if (shot.metric && metricFrame !== undefined && i >= metricFrame) {
-            ctx.fillStyle = '#1f272e';
-            ctx.fillRect(88, 1130, 904, 115);
-            write(ctx, shot.metric.label, 114, 1203, 850, 51, 1, '#FFB547');
+          let page = 0;
+          for (let i = 0; i < length; i++) {
+            signal.throwIfAborted();
+            const local = scene.from + i;
+            if (ends) {
+              while (page < groups.length - 1 && local / FPS >= ends[page]!) page++;
+            } else {
+              page = Math.min(groups.length - 1, Math.floor(local / Math.max(1, beat.speechFrames) * groups.length));
+            }
+            const awaitingResult = scene.visual?.reveal?.outcome && scene.cue && i < scene.cue.frame;
+            paint(ctx, { scene, frame, sceneFrame: i, sample: edit.sample, opening, style,
+              picture: await main.next(), facecam: await inset?.next(), caption: groups[page] ?? '',
+              diagram: count >= FPS * 2 ? beat.shot.beat.diagram : undefined,
+              metrics: awaitingResult ? [] : beat.metrics.filter((item) => local >= item.frame).map((item) => item.metric),
+              metricSlots: beat.metrics.length, openingBeat: beat.from === 0,
+              closing: beat.shot.beat.role === 'reflection' });
+            if (!poster && frame === 0) poster = await toDataUrl(canvas);
+            await video.add(frame / FPS, 1 / FPS);
+            if (++frame % 30 === 0) progress(frame / timeline.frames);
           }
-          ctx.fillStyle = '#1f272e';
-          ctx.fillRect(88, 1345, 904, 166);
-          const voicedFrames = edit.audio ? Math.ceil(edit.audio.speechEnds[index]! * FPS) : count;
-          const timedPage = ends?.findIndex((end) => i / FPS < end);
-          const page = timedPage === undefined ? Math.min(groups.length - 1, Math.floor(i / Math.max(1, voicedFrames) * groups.length))
-            : timedPage < 0 ? groups.length - 1 : timedPage;
-          write(ctx, groups[page] ?? '', 111, 1410, 866, 52, 2, '#FAF8F2');
-          if (!poster && frame === 0) poster = await toDataUrl(canvas);
-          await video.add(frame / FPS, 1 / FPS);
-          if (++frame % 30 === 0) progress(frame / total);
+        } finally {
+          await Promise.all([main.close(), inset?.close()]);
         }
-      } finally {
-        await frames?.return(undefined);
-        releaseImage(picture);
-        input?.dispose();
       }
     }
     video.close();
     await output.finalize();
     signal.throwIfAborted();
     const bytes = new Uint8Array(output.target.buffer!);
-    const verified = await probeMedia(bytes, 'video/mp4');
-    if (verified.width !== width || verified.height !== height || verified.audio !== hasAudio || Math.abs(verified.seconds - total / FPS) > 0.2) {
+    const verified = await probeMedia(bytes, 'video/mp4', true);
+    if (verified.width !== width || verified.height !== height || verified.audio !== hasAudio || Math.abs(verified.seconds - timeline.frames / FPS) > 0.2) {
       throw new Error('The rendered MP4 did not pass its playback checks.');
     }
-    return { ...verified, bytes, poster: poster || verified.poster, syncedReveals };
+    return { ...verified, bytes, poster: poster || verified.poster, syncedReveals: timeline.syncedReveals, diagnostics: timeline.diagnostics };
   } catch (error) {
     if (output.state !== 'finalized') await output.cancel().catch(() => {});
     throw error;

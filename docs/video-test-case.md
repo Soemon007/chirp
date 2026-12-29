@@ -28,7 +28,7 @@ $fixture = (Resolve-Path .\smoke\Chirp-Director-Test).Path
 To launch from source after `npm run build`, use `& .\node_modules\.bin\electron.cmd . "--video-fixture=$fixture" --live-director`. For an offline run, omit `--live-director` and look for **Director: local**. The live test expects **Director: Sarvam 105B**. If 105B fails, the live run shows an error so the test can be retried.
 
 1. In **Full Project**, choose **Generate storyboard**. Check the Director label and inspect the chosen beats. The story should place the polling failure before the cached result. The Director chooses the shots from the supplied inputs at run time.
-2. Choose **Preview video**. Check portrait playback and readable captions. Watch the source clips when they appear. The polling clip should move from **RUNNING** to **FAIL**, and the cached clip from **RUNNING** to **PASS**.
+2. Choose **Preview video**. Check the opening title, portrait playback and readable captions. With Saaras timing enabled, the **FAIL** and **PASS** frames should appear by the corresponding spoken claim. Without usable alignment, the relevant clip opens on its verified result.
 3. Choose **Build Update sample** and generate again. The shorter story should focus on the cache change and the passing retest. If it begins with a still, swap to the matching retest clip and try trimming it. Generate a fresh preview after an edit.
 4. On Windows, select **Local sample voice** to exercise the narration track. Preview, then **Export MP4**. Verify the exported video plays at 1080×1920, the narration is audible when enabled, and the captions preserve the evidence. The benchmark can support a claim about this fixture’s timings.
 
@@ -49,3 +49,7 @@ node .\scripts\smoke\smoke-video.mjs "--fixture=$branchlog" --evidence-card --li
 ```
 
 For adaptive pacing, generate the marked fixture with `npm run fixture:video -- smoke/Chirp-Adaptation-Test`. Run the packaged full-project case with `--adaptive --live-director --editorial --preset=full_project --export` and the new fixture path. It checks that ordinary beats keep moving, important beats slow down, and both outcomes and the benchmark callout match timestamps on the assembled narration.
+
+For a prepared RetryGuard fixture, pass `--retryguard --fixture=<directory> --preset=full_project --export --output-dir=<directory>`. Add `--live-director` to exercise Sarvam 105B, Bulbul and Saaras. Review and approve any candid footage in the disposable test fixture before expecting it to appear. Its role is atmosphere. The export directory receives the MP4 and a JSON report with the story beats, used and unused assets, cut times, source offsets, reveal timing, effect gain and pause durations. Use `--saved-v1` with a fixture that already contains a V1 storyboard to test preview and export without regeneration.
+
+Pass `--format=both` to preview and export 9:16 and 16:9 from the same open storyboard. The smoke test checks that switching formats retains the plan and narration duration. Pass `--saved-v2` to use a reviewed V2 storyboard from the fixture. In either format, inspect the reveal frame and its caption, then check that an unillustrated reflection holds the verified payoff frame.

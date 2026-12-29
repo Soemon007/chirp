@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, nativeTheme, powerMonitor, screen } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, powerMonitor, screen } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -12,11 +12,14 @@ import type { CaptureWindow, DeskAction, DeskState } from '../video/desk-ipc';
 import { checkPlan, direct, eligibleShot } from '../video/director';
 import { writeNarration } from '../video/narration';
 import { alignmentClips } from '../video/pacing';
-import { spokenLine } from '../video/types';
+import { beatShots, focusRegions, makeShot, openingForPlan, refreshHook, setBeatShots, shotAssetIds, shotProblem, visualCues } from '../video/storyboard';
+import { metricsFor, type TimelineDiagnostics } from '../video/timeline';
+import { defaultStoryStyle, shotRoles, spokenLine, videoFormats } from '../video/types';
 import { assetId, MAX_ASSET_BYTES, VideoLibrary } from '../video/library';
 import { samplePanel, shotNote, tidepoolPanels } from '../video/sample';
-import { validRegion, type AudioPart, type MediaAsset, type Preset, type RenderShot, type SpokenWord, type StoryAudio, type VideoPlan, type VideoSource } from '../video/types';
+import { validRegion, type AudioPart, type MediaAsset, type Preset, type RenderShot, type RenderVisual, type SpokenWord, type StoryAudio, type VideoPlan, type VideoSource } from '../video/types';
 import { piece } from './reel';
+import { titleBar } from './title-bar';
 import { Studio } from './studio';
 import { captureSound, sampleNarration, VideoVoice } from './video-voice';
 
@@ -45,9 +48,11 @@ export class VideoDesk {
   private story: (() => VideoSource) | null = null;
   private plan: VideoPlan | null = null;
   private preset: Preset = 'full_project';
+  private format: DeskState['format'] = 'portrait_9_16';
   private narration: DeskState['narration'] = 'captions';
   private visualEnabled = false;
   private alignEnabled = false;
+  private style = { ...defaultStoryStyle };
   private windows: CaptureWindow[] = [];
   private source: CaptureWindow | null = null;
   private session = 0;
@@ -55,7 +60,8 @@ export class VideoDesk {
   private busy: AbortController | null = null;
   private status = '';
   private progress: number | null = null;
-  private preview: { id: string; bytes: Uint8Array; fingerprint: string; syncedReveals: number } | null = null;
+  private preview: { id: string; bytes: Uint8Array; fingerprint: string; syncedReveals: number;
+    diagnostics?: TimelineDiagnostics; assetWarnings: string[] } | null = null;
   private readonly recorded = new Map<string, Uint8Array>();
   private readonly spoken = new Map<string, Uint8Array>();
   private readonly aligned = new Map<string, SpokenWord[] | undefined>();
@@ -100,7 +106,8 @@ export class VideoDesk {
     }
     if (this.win) { this.front(this.win); this.push(); return; }
     const win = this.win = new BrowserWindow({ width: 1140, height: 850, minWidth: 720, minHeight: 600, show: false,
-      title: 'Chirp Video', backgroundColor: nativeTheme.shouldUseDarkColors ? '#171a27' : '#f3f4f8',
+      title: 'Chirp Video', icon: join(__dirname, 'renderer', 'assets', 'folder.png'),
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 19, y: 19 } } : titleBar('#232324', 51)), backgroundColor: '#1f1f20',
       webPreferences: { preload: join(__dirname, 'video-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false } });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -181,8 +188,9 @@ export class VideoDesk {
         ...item, ...project?.store.videoLinks(project.id, item.id)[0], poster: link(item.id, 'poster'), url: link(item.id, 'media'),
       })) ?? [];
     } catch { /* A stale draft is handled by the action that needs that revision. */ }
-    return { empty: !project, sample: !!project?.sample, story, preset: this.preset, narration: this.narration,
+    return { empty: !project, sample: !!project?.sample, story, preset: this.preset, format: this.format, narration: this.narration,
       cloud: !!project?.client, visualEnabled: this.visualEnabled, alignEnabled: this.alignEnabled,
+      style: this.plan?.style ?? this.style, diagnostics: this.preview?.diagnostics,
       handsFree: VideoVoice.available, listening: this.voice.listening, source: this.source?.name ?? null,
       windows: this.windows, events, media, plan: this.plan, preview: this.preview ? link(this.preview.id, 'preview') : null,
       progress: this.progress, busy: !!this.busy, status: this.status, recorded: [...this.recorded.keys()],
@@ -303,8 +311,40 @@ export class VideoDesk {
       case 'narration':
         if (['captions', 'stock', 'recorded'].includes(action.mode)) { this.narration = action.mode; this.invalidatePreview(); }
         return;
+      case 'format':
+        if (typeof action.format === 'string' && Object.hasOwn(videoFormats, action.format) && this.format !== action.format) {
+          this.format = action.format;
+          this.invalidatePreview();
+        }
+        return;
+      case 'style': {
+        const settings = action.style;
+        if (!settings || typeof settings.effects !== 'boolean' || typeof settings.flash !== 'boolean' ||
+          typeof settings.reducedMotion !== 'boolean' || !Number.isFinite(settings.clickVolume)) return;
+        this.style = { effects: settings.effects, flash: settings.flash, reducedMotion: settings.reducedMotion,
+          clickVolume: Math.max(0, Math.min(0.25, settings.clickVolume)) };
+        if (this.plan) this.save(project, { ...this.plan, style: this.style });
+        else this.invalidatePreview();
+        return;
+      }
+      case 'visual-role': case 'focus': {
+        const asset = library.find(action.id);
+        if (asset.review !== 'approved') throw new Error('Approve the asset before changing its visual metadata.');
+        if (action.type === 'visual-role') {
+          if (action.role !== null && !shotRoles.includes(action.role)) return;
+          if (action.role === 'atmosphere' && project.store.videoLinks(project.id, asset.id)[0]?.relation === 'proof') {
+            throw new Error('Change the evidence link to illustration before using this media as atmosphere.');
+          }
+          library.saveManifest({ ...asset, roles: action.role ? [action.role] : undefined });
+        } else {
+          if (action.rect !== null && !validRegion(action.rect)) throw new Error('The focus area must be inside the frame.');
+          library.saveManifest({ ...asset, focusRegions: action.rect ? [{ id: 'manual', type: 'subject', confidence: 1, rect: action.rect }] : undefined });
+        }
+        this.invalidatePreview();
+        return;
+      }
       case 'generate': await this.makePlan(project, library); return;
-      case 'shot': case 'trim': case 'move': case 'lock': case 'drop': await this.edit(project, action); return;
+      case 'shot': case 'shot-composition': case 'trim': case 'move': case 'lock': case 'drop': await this.edit(project, action); return;
       case 'recorded': await this.recording(action.beatId); return;
       case 'preview': await this.render(project, library, false); return;
       case 'export': await this.render(project, library, true); return;
@@ -475,7 +515,7 @@ export class VideoDesk {
     const client = project.client;
     const asset = library.find(id);
     if (asset.review !== 'approved') throw new Error('Review and approve this media before sending its keyframe.');
-    if (asset.visual) { this.status = 'Saved Clef scores and GLM description are available.'; return; }
+    if (asset.visual?.focusRegions) { this.status = 'Saved visual analysis is available.'; return; }
     await this.run(async (signal) => {
       await library.read(asset);
       const poster = await readFile(library.files(id).poster);
@@ -483,7 +523,7 @@ export class VideoDesk {
       const event = project.store.videoLinks(project.id, id)[0]?.eventId;
       const title = event && project.store.postEvents(project.id, { eventIds: [event], limit: 1 })[0]?.title;
       const result = await Promise.allSettled([client.scoreKeyframe(image, redactSecrets(title || 'An approved software development scene.'), signal),
-        client.describeKeyframe(image, signal)]);
+        client.analyzeKeyframe(image, signal)]);
       signal.throwIfAborted();
       if (this.current()?.id !== project.id || library.find(id).review !== 'approved' || !this.visualEnabled) return;
       const [score, description] = result;
@@ -491,8 +531,9 @@ export class VideoDesk {
         const failed = [score.status === 'rejected' && 'Clef', description.status === 'rejected' && 'GLM'].filter(Boolean).join(' and ');
         throw new Error(failed + ' did not return a usable visual result. The local storyboard remains available.');
       }
-      library.saveManifest({ ...library.find(id), visual: { ...score.value, summary: redactSecrets(description.value) } });
-      this.status = 'Saved Clef scores and a GLM description.';
+      library.saveManifest({ ...library.find(id), visual: { ...score.value, ...description.value } });
+      this.invalidatePreview();
+      this.status = 'Saved visual analysis and focus suggestions.';
     });
   }
 
@@ -500,7 +541,10 @@ export class VideoDesk {
     await this.run(async (signal) => {
       const source = this.requireStory();
       await this.seed(project, library, signal);
-      const assets = this.state().media;
+      const candidates = this.state().media.filter((asset) => asset.review === 'approved');
+      const present = await Promise.all(candidates.map((asset) => stat(library.files(asset.id).bytes)
+        .then((file) => file.isFile()).catch(() => false)));
+      const assets = candidates.filter((_, index) => present[index]);
       const pending = this.plan;
       const plan = await direct(source, assets, this.preset, project.sample, project.client?.directVideoChat.bind(project.client),
         signal, project.requireLiveDirector);
@@ -512,11 +556,12 @@ export class VideoDesk {
         if (index >= 0) plan.beats[index] = beat;
         else if (plan.beats.length < 6) plan.beats.push(beat);
       }
-      const reserved = new Set(locks.map((beat) => beat.assetId).filter(Boolean));
-      for (const beat of plan.beats) if (!beat.locked && beat.assetId && reserved.has(beat.assetId)) {
-        beat.assetId = null;
-        beat.from = beat.to = 0;
+      const reserved = new Set(locks.flatMap((beat) => beatShots(beat, assets,
+        source.facts.find((fact) => fact.entity_id === beat.sourceId)).flatMap(shotAssetIds)));
+      for (const beat of plan.beats) if (!beat.locked) {
+        setBeatShots(beat, beatShots(beat).filter((shot) => !shotAssetIds(shot).some((id) => reserved.has(id))));
       }
+      plan.style = pending?.style ?? this.style;
       if (pending) plan.id = pending.id;
       const narrated = await writeNarration(plan, source, assets, project.client?.directVideoChat.bind(project.client), signal);
       signal.throwIfAborted();
@@ -531,8 +576,8 @@ export class VideoDesk {
   }
 
   private save(project: VideoProject, plan: VideoPlan) {
-    project.store.saveStoryboard(project.id, plan.draftId, plan.preset, plan);
-    this.plan = plan;
+    this.plan = refreshHook(plan);
+    project.store.saveStoryboard(project.id, plan.draftId, plan.preset, this.plan);
     this.invalidatePreview();
   }
 
@@ -544,6 +589,8 @@ export class VideoDesk {
     if (!beat) return;
     const source = this.requireStory();
     const media = this.state().media;
+    const fact = source.facts.find((item) => item.entity_id === beat.sourceId);
+    const shots = [...beatShots(beat, media, fact)];
     if (action.type !== 'lock' && beat.locked) throw new Error('Unlock this shot before editing it.');
     switch (action.type) {
       case 'drop': if (plan.beats.length > 1) plan.beats.splice(i, 1); break;
@@ -559,34 +606,64 @@ export class VideoDesk {
       }
       case 'shot': {
         const selected = media.find((asset) => asset.id === action.assetId);
-        const fact = source.facts.find((item) => item.entity_id === beat.sourceId);
         if (action.assetId !== null && (!selected || !fact || !eligibleShot(selected, fact))) throw new Error('Choose approved media linked to the right event, or an evidence card.');
-        beat.assetId = selected?.id ?? null;
-        delete beat.reveal;
-        beat.from = 0;
-        beat.to = selected?.kind === 'clip' ? Math.min(beat.seconds, selected.seconds) : 0;
+        const index = action.index ?? 0;
+        if (!Number.isInteger(index) || index < 0 || index > shots.length || index >= 3) return;
+        const otherBeats = plan.beats.filter((item) => item !== beat).flatMap((item) => beatShots(item));
+        if (selected && [...otherBeats, ...shots.filter((_, i) => i !== index)].some((shot) => shotAssetIds(shot).includes(selected.id))) {
+          throw new Error('That media is already used elsewhere in the storyboard.');
+        }
+        if (selected && fact) shots.splice(index, 1, makeShot(selected, fact, beat.seconds));
+        else shots.splice(index, 1);
+        setBeatShots(beat, shots);
+        break;
+      }
+      case 'shot-composition': {
+        const shot = shots[action.index];
+        if (!shot || !fact || !Number.isInteger(action.index) || typeof action.split !== 'boolean' ||
+          action.facecamId !== null && typeof action.facecamId !== 'string') return;
+        const composition = { ...shot, facecamId: action.facecamId ?? undefined,
+          layout: action.facecamId ? action.split ? 'screen_candid_split' as const : 'screen_with_facecam' as const : 'focused_screen' as const };
+        const issue = shotProblem(composition, fact, media);
+        if (issue) throw new Error(issue);
+        const otherShots = [...shots.filter((_, index) => index !== action.index), ...plan.beats.filter((item) => item !== beat)
+          .flatMap((item) => beatShots(item))];
+        if (action.facecamId && otherShots.some((other) => shotAssetIds(other).includes(action.facecamId!))) {
+          throw new Error('That candid clip is already used elsewhere in the storyboard.');
+        }
+        shots[action.index] = composition;
+        setBeatShots(beat, shots);
         break;
       }
       case 'trim': {
-        beat.from = action.from;
-        beat.to = action.to;
+        const index = action.index ?? 0;
+        const shot = shots[index];
+        const asset = media.find((asset) => asset.id === shot?.assetId);
         beat.seconds = action.seconds;
         const cue = action.reveal;
-        if (cue && (media.find((asset) => asset.id === beat.assetId)?.kind !== 'clip' ||
-          !Number.isFinite(cue.at) || cue.at < beat.from || cue.at >= beat.to - 1 / 30 ||
+        if (cue && (asset?.kind !== 'clip' ||
+          !Number.isFinite(cue.at) || cue.at < action.from || cue.at >= action.to - 1 / 30 ||
           typeof cue.phrase !== 'string' || !cue.phrase.trim() || cue.phrase.length > 80 ||
           !spokenLine(beat).toLocaleLowerCase().includes(cue.phrase.trim().toLocaleLowerCase()))) {
           throw new Error('Mark a reveal inside the clip trim and enter a phrase from the spoken line.');
         }
-        beat.reveal = cue ? { at: cue.at, phrase: cue.phrase.trim() } : undefined;
+        if (shot && asset?.kind === 'clip') {
+          if (!Number.isFinite(action.from) || !Number.isFinite(action.to) || action.from < 0 ||
+            action.to <= action.from || action.from >= asset.seconds || action.to > asset.seconds + 0.0005) {
+            throw new Error('Choose a valid trim within the approved clip.');
+          }
+          const to = Math.min(action.to, asset.seconds) * 1000;
+          const marker = visualCues(asset).find((item) => item.id === shot.reveal?.sourceCueId);
+          shots[index] = { ...shot, sourceFromMs: action.from * 1000, sourceToMs: to,
+            reveal: marker && marker.sourceTimeMs >= action.from * 1000 && marker.sourceTimeMs < to ? shot.reveal : undefined,
+            manualCue: cue ? { at: cue.at, phrase: cue.phrase.trim() } : undefined };
+        }
+        setBeatShots(beat, shots);
         break;
       }
       default: return;
     }
-    if (!Number.isFinite(beat.seconds) || beat.seconds < 2 || beat.seconds > 15 ||
-      (action.type === 'trim' && beat.assetId && media.find((asset) => asset.id === beat.assetId)?.kind === 'clip' &&
-        (!Number.isFinite(beat.from) || !Number.isFinite(beat.to) || beat.from < 0 || beat.to <= beat.from ||
-          beat.to > media.find((asset) => asset.id === beat.assetId)!.seconds))) {
+    if (!Number.isFinite(beat.seconds) || beat.seconds < 2 || beat.seconds > 15) {
       throw new Error('Choose a valid duration and trim within the approved shot.');
     }
     if ((action.type === 'drop' || action.type === 'move') && (plan.beats.length !== this.plan.beats.length ||
@@ -596,6 +673,9 @@ export class VideoDesk {
         delete item.spoken;
         delete item.prosody;
         if (item.reveal && !item.line.toLowerCase().includes(item.reveal.phrase.toLowerCase())) delete item.reveal;
+        for (const shot of item.shots ?? []) {
+          if (shot.manualCue && !item.line.toLowerCase().includes(shot.manualCue.phrase.toLowerCase())) delete shot.manualCue;
+        }
       }
       this.status = 'Narration uses the verified evidence wording after the sequence edit. Regenerate to rewrite the transitions.';
     }
@@ -616,8 +696,9 @@ export class VideoDesk {
   }
 
   private fingerprint(source: VideoSource, plan: VideoPlan, assets: MediaAsset[]) {
-    return hash(JSON.stringify([source.fingerprint, plan, this.narration, this.alignEnabled,
-      plan.beats.map((beat) => [assets.find((asset) => asset.id === beat.assetId), this.recorded.has(beat.id) ? hash(this.recorded.get(beat.id)!) : null])]));
+    return hash(JSON.stringify([source.fingerprint, plan, this.format, this.narration, this.alignEnabled, plan.style ?? this.style,
+      plan.beats.map((beat) => [beatShots(beat).flatMap(shotAssetIds).map((id) => assets.find((asset) => asset.id === id)),
+        this.recorded.has(beat.id) ? hash(this.recorded.get(beat.id)!) : null])]));
   }
 
   private async render(project: VideoProject, library: VideoLibrary, exporting: boolean) {
@@ -625,13 +706,14 @@ export class VideoDesk {
     if (!plan) throw new Error('Generate a storyboard first.');
     const source = this.requireStory();
     const assets = this.state().media;
-    checkPlan(plan, source, assets);
     const fingerprint = this.fingerprint(source, plan, assets);
     if (exporting && this.preview?.fingerprint !== fingerprint) throw new Error('Preview the current storyboard before exporting.');
     const sampleOutput = project.sample && plan.sample && process.env.CHIRP_DEMO_EXPORT_DIR
       ? join(process.env.CHIRP_DEMO_EXPORT_DIR, 'Chirp-Tidepool-Sample.mp4') : undefined;
+    const name = project.sample ? 'Chirp-Sample' : 'Chirp-Build-Video';
+    const suffix = this.format === 'landscape_16_9' ? '-16x9' : '-9x16';
     const path = exporting ? sampleOutput ?? (await dialog.showSaveDialog(this.win!, { title: 'Export reviewed video',
-      defaultPath: project.sample ? 'Chirp-Tidepool-Sample.mp4' : 'Chirp-Build-Video.mp4',
+      defaultPath: name + suffix + '.mp4',
       filters: [{ name: 'MP4 video', extensions: ['mp4'] }] })).filePath : undefined;
     if (exporting && !path) return;
     const job = randomUUID();
@@ -654,18 +736,61 @@ export class VideoDesk {
       this.push();
       const shots: RenderShot[] = [];
       const parts: AudioPart[][] = [];
-      const editorial = await writeNarration(plan, source, assets);
+      const warnings: string[] = [];
+      const playable = structuredClone(plan);
+      const loaded = new Map<string, Uint8Array>();
+      for (const beat of playable.beats) {
+        const fact = source.facts.find((item) => item.entity_id === beat.sourceId);
+        if (!fact) continue;
+        const available = [];
+        for (const shot of beatShots(beat, assets, fact)) {
+          const issue = shotProblem(shot, fact, assets);
+          if (issue) {
+            warnings.push(issue + ' Used other reviewed evidence.');
+            continue;
+          }
+          try {
+            for (const id of shotAssetIds(shot)) {
+              signal.throwIfAborted();
+              if (!loaded.has(id)) loaded.set(id, await library.read(assets.find((asset) => asset.id === id)!));
+            }
+          } catch {
+            signal.throwIfAborted();
+            warnings.push(`Media ${shot.assetId} could not be read. Used other reviewed evidence.`);
+            continue;
+          }
+          available.push(shot);
+        }
+        setBeatShots(beat, available);
+      }
+      checkPlan(playable, source, assets);
+      if (exporting && JSON.stringify(warnings) !== JSON.stringify(this.preview?.assetWarnings)) {
+        throw new Error('The reviewed media changed. Preview the storyboard again before exporting.');
+      }
+      const editorial = await writeNarration(playable, source, assets);
       for (const [index, beat] of plan.beats.entries()) {
         signal.throwIfAborted();
-        const selected = assets.find((asset) => asset.id === beat.assetId);
+        const normalized = editorial.beats[index]!;
+        const fact = source.facts.find((item) => item.entity_id === beat.sourceId)!;
         const prosody = beat.prosody ?? editorial.beats[index]!.prosody!;
         parts.push(await this.narrate(project, plan, beat, prosody, signal));
-        const media = selected ? { kind: selected.kind, mime: selected.mime, bytes: await library.read(selected), note: shotNote(selected) } : undefined;
-        const reveal = beat.reveal ? { at: beat.reveal.at, phrases: [beat.reveal.phrase] }
-          : selected?.reveal ? { at: selected.reveal.at, phrases: selected.reveal.words } : undefined;
-        const measured = source.facts.find((fact) => fact.entity_id === beat.sourceId)?.metric;
-        const metric = measured ? { label: `${measured.value} ${measured.unit}`, phrase: String(measured.value) } : undefined;
-        shots.push({ beat, media, reveal, metric });
+        const renderMedia = (asset: MediaAsset) => ({ kind: asset.kind, mime: asset.mime, bytes: loaded.get(asset.id)!,
+          note: shotNote(asset), seconds: asset.seconds });
+        const visuals: RenderVisual[] = beatShots(normalized).map((shot) => {
+          const asset = assets.find((item) => item.id === shot.assetId)!;
+          const facecam = assets.find((item) => item.id === shot.facecamId);
+          const focus = focusRegions(asset).find((item) => item.confidence >= 0.7 &&
+            (item.id === 'manual' || item.id === shot.focusRegionId));
+          const marker = visualCues(asset).find((cue) => cue.id === shot.reveal?.sourceCueId);
+          const outcome = shot.role === 'success' || shot.role === 'failure' || shot.role === 'metric' ? shot.role : undefined;
+          const reveal = shot.manualCue ? { at: shot.manualCue.at, phrases: [shot.manualCue.phrase], outcome } :
+            marker ? { at: marker.sourceTimeMs / 1000, phrases: [shot.reveal!.spokenPhrase, ...marker.phrases], outcome } :
+            asset.reveal && (outcome || plan.version === 1) ? { at: asset.reveal.at, phrases: asset.reveal.words, outcome } : undefined;
+          // Older storyboards can still use a previously reviewed clip without a cue.
+          const visual = plan.version === 1 && !reveal && outcome ? { ...shot, role: 'evidence' as const } : shot;
+          return { shot: visual, media: renderMedia(asset), reveal, focus: focus?.rect, facecam: facecam && renderMedia(facecam) };
+        });
+        shots.push({ beat: normalized, visuals, metrics: metricsFor(fact) });
       }
       let audio: StoryAudio | undefined;
       if (this.narration !== 'captions') {
@@ -678,12 +803,13 @@ export class VideoDesk {
         }
         audio = { bytes: assembled.bytes, ...assembled.storyAudio, ...(words.length ? { words } : {}) };
       }
-      const result = await this.studio.render({ title: plan.title, sample: plan.sample, height: exporting ? 1920 : 1280, shots, audio },
+      const result = await this.studio.render({ title: plan.title, opening: openingForPlan(plan, source.projectName), style: plan.style ?? this.style,
+        sample: plan.sample, format: this.format, preview: !exporting, shots, audio, warnings },
         (progress) => { this.progress = progress; this.push(); }, signal);
       signal.throwIfAborted();
       if (!result || this.current()?.id !== project.id || this.plan !== plan ||
         this.fingerprint(this.requireStory(), plan, this.state().media) !== fingerprint) throw new Error('The storyboard changed during rendering.');
-      for (const asset of assets.filter((item) => plan.beats.some((beat) => beat.assetId === item.id))) {
+      for (const asset of assets.filter((item) => loaded.has(item.id))) {
         signal.throwIfAborted();
         await library.read(asset);
       }
@@ -697,9 +823,10 @@ export class VideoDesk {
         } finally { await rm(temporary, { force: true }).catch(() => {}); }
         this.status = 'Exported ' + basename(path) + '.';
       } else {
-        this.preview = { id: randomUUID(), bytes: result.bytes, fingerprint, syncedReveals: result.syncedReveals ?? 0 };
+        this.preview = { id: randomUUID(), bytes: result.bytes, fingerprint, syncedReveals: result.syncedReveals ?? 0,
+          diagnostics: result.diagnostics, assetWarnings: warnings };
         this.status = result.syncedReveals ? 'Reveal synced to narration. Watch the preview, then export.'
-          : shots.some((shot) => shot.reveal) ? 'Watch the preview. A reveal without matching speech timing uses the normal clip cut.'
+          : warnings.length ? 'Watch the preview. Unavailable shots were replaced with reviewed evidence cards.'
           : 'Watch the preview, then export.';
       }
   }

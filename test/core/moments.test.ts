@@ -42,6 +42,19 @@ it('sends a clip as multipart and returns the words', async () => {
   const form: FormData = sent.body;
   expect([form.get('model'), form.get('mode'), form.get('keyterms')]).toEqual(['saaras:v4', 'translit', '["tides"]']);
   expect((form.get('file') as File).size).toBe(2);
+  expect(form.has('language_code')).toBe(false); // Saaras tells Hindi and English apart by itself
+});
+
+it('tells Saaras when the answer is in Tamil or Marathi', async () => {
+  for (const [hears, code] of [['tamil', 'ta-IN'], ['marathi', 'mr-IN']] as const) {
+    let form!: FormData;
+    const client = new SarvamClient(KEY, (async (_url: string, init: any) => {
+      form = init.body;
+      return new Response(JSON.stringify({ transcript: 'ok' }));
+    }) as unknown as typeof fetch);
+    expect(await new SarvamBrain(client).transcribe({ bytes: new Uint8Array([1]), mimeType: 'audio/wav' }, [], hears)).toBe('ok');
+    expect([form.get('language_code'), form.get('mode')]).toEqual([code, 'translit']);
+  }
 });
 
 it('writes from the diary, with secrets taken out', async () => {

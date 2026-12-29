@@ -1,4 +1,5 @@
-import type { UiAction } from '../shared/ipc';
+import { DEMO_STAGES } from '../shared/demo';
+import type { GlassRect, UiAction } from '../shared/ipc';
 import type { Platform } from '../shared/types';
 import { categories, tones, type PostRequest } from '../posts/types';
 
@@ -69,6 +70,16 @@ export function parseAction(raw: unknown): UiAction | null {
       return typeof a.file === 'string' && a.file && a.file.length <= 4096 ? { type: a.type, file: a.file } : null;
     case 'drop-folder':
       return typeof a.path === 'string' && a.path && a.path.length <= 4096 ? { type: 'drop-folder', path: a.path } : null;
+    case 'demo':
+      return { type: 'demo', ...(language(a.language) && { language: language(a.language) }) };
+    case 'demo-stage': {
+      const id = DEMO_STAGES.find((stage) => stage === a.id);
+      return id ? { type: 'demo-stage', id } : null;
+    }
+    case 'demo-play':
+    case 'demo-end':
+    case 'answer-sample':
+      return { type: a.type };
     case 'replay-pause':
     case 'replay-on':
     case 'open-privacy':
@@ -100,4 +111,9 @@ export function parseAction(raw: unknown): UiAction | null {
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 20_000;
+export function parseRect(raw: unknown): GlassRect | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { x, y, width, height, opacity } = raw as Record<string, unknown>;
+  return num(x) && num(y) && num(width) && num(height) && num(opacity) ? { x, y, width, height, opacity } : null;
+}
 export const parseDrag = (raw: unknown): number | null => (num(raw) ? raw : null);
