@@ -52,6 +52,8 @@ Open **Post evidence** on the draft to inspect its claims and sources. You can s
 
 ## Make a video from a verified post
 
+The first time you open Video studio, a short tour points at each step. **How it works**, at the top of the window, brings it back.
+
 1. Open **Video studio** from the Chirp tray. Select the project window, check the crop preview, and start capture. Add a mask if the window includes private content. The studio and tray show when capture is active.
 2. Take a screenshot, record an eight-second screen clip, or save the recent replay. To use hands-free capture, enable **Voice Capture** for that session and say “Hey Chirp, take a screenshot” or “Hey Chirp, record a clip.” This uses the computer’s own English speech recognition, and what you say stays on the computer. On a Mac it comes with the installed app, and Dictation has to be on under **System Settings → Keyboard**. The microphone listens during the enabled session. Clips contain silent screen footage.
 3. Review each candidate before approving it. You can import existing media and attach it to a project event. Mark footage taken after the event as a **Later demo**. When you enable Sarvam visual analysis and choose **Analyze keyframe**, Chirp sends that approved frame to Clef for shot scores and to GLM-5.3 Flash for a visual description. Review frames for private content before sending them.

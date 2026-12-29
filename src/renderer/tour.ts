@@ -67,6 +67,6 @@ export const STOPS = (look: Look, mac: boolean): Stop[] => [
     show: () => h('ul', { class: 'recap' },
       h('li', {}, h('b', {}, 'Click me'), ` or press ${keysLabel(look.tellKeys, mac)} to tell me something.`),
       h('li', {}, h('b', {}, 'Drag me'), ` along the ${mac ? 'Dock' : 'taskbar'} to move me.`),
-      h('li', {}, h('b', {}, `My icon ${mac ? 'in the menu bar' : 'by the clock'}`), ' has the diary, the settings and this tour.')),
+      h('li', {}, h('b', {}, `My icon ${mac ? 'in the menu bar' : 'by the clock'}`), ' has the diary, Video studio, the settings and this tour.')),
   },
 ];
