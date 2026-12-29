@@ -1,5 +1,7 @@
 import type { DeskAction, DeskMedia, DeskState } from './desk-ipc';
-import { spokenLine, wholeFrame, type CaptureRegion, type Preset, type Region, type VideoBeat } from './types';
+import { assetRoles, beatShots, openingForPlan, visualCues } from './storyboard';
+import { shotRoles, spokenLine, videoFormats, wholeFrame, type CaptureRegion, type Preset, type Region, type ShotRole,
+  type StoryStyle, type VideoBeat, type VideoFormat } from './types';
 import { creatorSpeed } from './pacing';
 import { Tour } from './tour';
 import { icon, type IconName } from '../shared/icons';
@@ -68,10 +70,10 @@ function bar(...nodes: HTMLElement[]) {
   return line;
 }
 
-function checkbox(text: string, value: boolean, change: (checked: boolean) => void) {
+function checkbox(text: string, value: boolean, change: (checked: boolean) => void, disabled = false) {
   const label = el('label', text);
   const input = el('input');
-  input.type = 'checkbox'; input.checked = value;
+  input.type = 'checkbox'; input.checked = value; input.disabled = disabled;
   input.onchange = () => change(input.checked);
   label.prepend(input);
   return label;
@@ -180,6 +182,24 @@ function libraryItem(s: DeskState, item: DeskMedia) {
   remove.className = 'quiet';
   actions.append(remove);
   inside.append(actions);
+  if (item.review === 'approved') {
+    const role = choice('Storytelling role', [['', 'Automatic role'], ...shotRoles.map((role): [string, string] =>
+      [role, role[0]!.toUpperCase() + role.slice(1)])], item.roles?.[0] ?? '',
+    (role) => void send({ type: 'visual-role', id: item.id, role: (role || null) as ShotRole | null }));
+    role.disabled = s.busy;
+    const selected = item.focusRegions?.find((focus) => focus.id === 'manual');
+    const rect = { ...(selected?.rect ?? wholeFrame) };
+    const frame = el('div', '', 'picker-preview');
+    const crop = el('span', '', 'crop');
+    frame.append(thumbnail(item.poster, item.label), crop);
+    const update = () => area(rect, crop);
+    update();
+    const apply = el('button', 'Set focus area');
+    apply.disabled = s.busy;
+    apply.onclick = () => void send({ type: 'focus', id: item.id, rect: { ...rect } });
+    inside.append(role, fold('focus ' + item.id, '', el('summary', 'Focus area'), frame,
+      percentInputs('Focus crop', rect, update), row(apply, ...(selected ? [button('Clear focus', { type: 'focus', id: item.id, rect: null }, s.busy)] : []))));
+  }
   if (s.events.length && !s.sample) {
     const event = choice('Link to project event', [['', 'Link to an event'], ...s.events.map((value): [string, string] => [value.id, value.label])], item.eventId ?? '');
     const relation = choice('How this media relates', [['illustration', 'Illustration'], ['proof', 'Direct evidence'], ['later_demo', 'Later demo']], item.relation ?? 'illustration');
@@ -208,7 +228,7 @@ function media(s: DeskState) {
 
 function timeField(label: string, value: number, disabled: boolean) {
   const input = el('input');
-  input.type = 'number'; input.min = '0'; input.step = '.1'; input.value = value.toFixed(1); input.disabled = disabled;
+  input.type = 'number'; input.min = '0'; input.step = 'any'; input.value = String(Math.round(value * 1000) / 1000); input.disabled = disabled;
   const outer = el('label', label);
   outer.append(input);
   return { outer, input };
@@ -218,9 +238,14 @@ function beatCard(s: DeskState, beat: VideoBeat, index: number) {
   const card = el('article', '', 'scene');
   if (index === 0) anchor(card, 'scene');
   const locked = s.busy || !!beat.locked;
-  const asset = s.media.find((item) => item.id === beat.assetId);
-  const shot = el('div', asset ? '' : 'Evidence card', 'shot');
-  if (asset) shot.append(thumbnail(asset.poster, asset.label));
+  const shots = beatShots(beat, s.media);
+  const previews = el('div', '', 'shot-stack');
+  for (const item of shots.length ? shots : [undefined]) {
+    const asset = s.media.find((asset) => asset.id === item?.assetId);
+    const view = el('div', asset ? '' : item ? 'Unavailable' : 'Evidence card', 'shot');
+    if (asset) view.append(thumbnail(asset.poster, asset.label));
+    previews.append(view);
+  }
   const told = el('div', '', 'told');
   told.append(bar(el('h3', beat.label), row(
     glyph('up', 'Move up', { type: 'move', beatId: beat.id, delta: -1 }, locked || index === 0),
@@ -228,50 +253,101 @@ function beatCard(s: DeskState, beat: VideoBeat, index: number) {
     glyph('close', 'Remove beat', { type: 'drop', beatId: beat.id }, locked || s.plan?.beats.length === 1))),
   el('p', spokenLine(beat), 'line'));
   if (beat.spoken && beat.spoken !== beat.line) told.append(fold('evidence ' + beat.id, '', el('summary', 'Verified evidence'), el('p', beat.line)));
-  const select = choice('Shot for ' + beat.label, [['', 'Evidence card'], ...s.media.filter((item) => item.review === 'approved')
-    .map((item): [string, string] => [item.id, item.label])], beat.assetId ?? '',
-  (assetId) => void send({ type: 'shot', beatId: beat.id, assetId: assetId || null }));
-  select.disabled = locked;
+  const approved = s.media.filter((item) => item.review === 'approved')
+    .map((item): [string, string] => [item.id, item.label]);
+  const candid = s.media.filter((item) => item.review === 'approved' && item.kind === 'clip' && assetRoles(item).includes('atmosphere'))
+    .map((item): [string, string] => [item.id, item.label]);
   const length = timeField('Silent duration (s)', beat.seconds / creatorSpeed, locked);
-  const start = timeField('In', beat.from, locked), end = timeField('Out', beat.to, locked);
-  const spokenWords: string[] = spokenLine(beat).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const defaultPhrase = asset?.reveal?.words.find((word) => spokenWords.includes(word));
-  const mark = timeField('Reveal at source second', beat.reveal?.at ?? asset?.reveal?.at ?? 0, locked);
-  mark.input.value = beat.reveal || defaultPhrase ? mark.input.value : '';
-  const phraseLabel = el('label', 'Spoken reveal phrase');
-  const phrase = el('input');
-  phrase.type = 'text'; phrase.maxLength = 80; phrase.disabled = locked;
-  phrase.value = beat.reveal?.phrase ?? defaultPhrase ?? '';
-  phraseLabel.append(phrase);
-  const trim = el('button', 'Apply timing');
-  trim.disabled = locked;
-  trim.onclick = () => {
-    if (asset?.kind === 'clip' && !!mark.input.value !== !!phrase.value.trim()) {
-      status.textContent = 'Enter both a reveal time and a spoken phrase.';
-      return;
+  shots.forEach((shot, i) => {
+    const asset = s.media.find((item) => item.id === shot.assetId);
+    const select = choice('Shot ' + (i + 1) + ' for ' + beat.label, [['', 'Remove shot'], ...approved], shot.assetId,
+      (assetId) => void send({ type: 'shot', beatId: beat.id, assetId: assetId || null, index: i }));
+    select.disabled = locked;
+    told.append(row(select));
+    if (shot.role === 'process' && candid.length) {
+      const split = shot.layout === 'screen_candid_split';
+      const facecam = choice('Candid clip for shot ' + (i + 1), [['', 'No face-cam'], ...candid], shot.facecamId ?? '',
+        (facecamId) => void send({ type: 'shot-composition', beatId: beat.id, index: i, facecamId: facecamId || null, split }));
+      facecam.disabled = locked;
+      told.append(row(facecam, ...(shot.facecamId ? [checkbox('Split view', split, (on) =>
+        void send({ type: 'shot-composition', beatId: beat.id, index: i, facecamId: shot.facecamId!, split: on }), locked)] : [])));
     }
-    void send({ type: 'trim', beatId: beat.id, from: Number(start.input.value), to: Number(end.input.value),
-      seconds: Math.max(2, Number(length.input.value) * creatorSpeed),
-      ...(asset?.kind === 'clip' && mark.input.value && phrase.value.trim() ? { reveal: { at: Number(mark.input.value), phrase: phrase.value.trim() } } : {}) });
-  };
-  const timing: HTMLElement[] = [row(length.outer, ...(asset?.kind === 'clip' ? [start.outer, end.outer] : [])),
-    ...(asset?.kind === 'clip' ? [row(mark.outer, phraseLabel)] : []), trim];
+  });
+  if (shots.length < 3) {
+    const add = choice('Add shot for ' + beat.label, [['', shots.length ? 'Add shot' : 'Evidence card'], ...approved], '',
+      (assetId) => void send({ type: 'shot', beatId: beat.id, assetId, index: shots.length }));
+    add.disabled = locked;
+    told.append(add);
+  }
+  const timing: HTMLElement[] = [length.outer];
+  const edits = shots.length ? shots : [undefined];
+  edits.forEach((shot, i) => {
+    const asset = s.media.find((item) => item.id === shot?.assetId);
+    if (asset?.kind !== 'clip' && i > 0) return;
+    const start = timeField('In', (shot?.sourceFromMs ?? 0) / 1000, locked), end = timeField('Out', (shot?.sourceToMs ?? 0) / 1000, locked);
+    const cue = asset && visualCues(asset).find((cue) => cue.id === shot?.reveal?.sourceCueId);
+    const note = cue ? shot?.reveal?.spokenPhrase : asset?.reveal?.words.find((word) =>
+      spokenLine(beat).toLowerCase().includes(word.toLowerCase()));
+    const manual = shot?.manualCue;
+    const mark = timeField('Reveal at source second', manual?.at ?? 0, locked);
+    if (!manual) mark.input.value = '';
+    const phraseLabel = el('label', 'Spoken reveal phrase');
+    const phrase = el('input');
+    phrase.type = 'text'; phrase.maxLength = 80; phrase.disabled = locked;
+    phrase.value = manual?.phrase ?? '';
+    phraseLabel.append(phrase);
+    const trim = el('button', asset?.kind === 'clip' ? 'Apply shot ' + (i + 1) + ' timing' : 'Apply timing');
+    trim.disabled = locked;
+    trim.onclick = () => {
+      if (asset?.kind === 'clip' && !!mark.input.value !== !!phrase.value.trim()) {
+        status.textContent = 'Enter both a reveal time and a spoken phrase.';
+        return;
+      }
+      void send({ type: 'trim', beatId: beat.id, index: i, from: Number(start.input.value), to: Number(end.input.value),
+        seconds: Math.max(2, Number(length.input.value) * creatorSpeed),
+        ...(asset?.kind === 'clip' && mark.input.value && phrase.value.trim() ? { reveal: { at: Number(mark.input.value), phrase: phrase.value.trim() } } : {}) });
+    };
+    if (asset?.kind === 'clip') {
+      timing.push(row(start.outer, end.outer), row(mark.outer, phraseLabel));
+      if (note) timing.push(el('small', `Automatic cue: ${note}`));
+    }
+    timing.push(trim);
+  });
   if (beat.prosody) {
     timing.push(el('small', 'Voice: ' + beat.prosody.clauses.map((clause) => `${clause.pace.toFixed(2)}× · ${clause.pauseAfterMs} ms pause`).join(' → ')));
   }
   const lock = button(beat.locked ? 'Unlock' : 'Lock', { type: 'lock', beatId: beat.id }, s.busy);
   lock.title = beat.locked ? 'Let Regenerate change this scene' : 'Keep this scene when you regenerate';
-  told.append(row(select, lock, ...(s.narration === 'recorded' ? [button(s.recorded.includes(beat.id) ? 'Replace recorded take' : 'Attach recorded take',
+  told.append(row(lock, ...(s.narration === 'recorded' ? [button(s.recorded.includes(beat.id) ? 'Replace recorded take' : 'Attach recorded take',
     { type: 'recorded', beatId: beat.id }, s.busy)] : [])),
   fold('timing ' + beat.id, 'timing', el('summary', 'Timing'), ...timing));
-  card.append(shot, told);
+  card.append(previews, told);
   return card;
+}
+
+function effects(s: DeskState) {
+  const update = (change: Partial<StoryStyle>) => void send({ type: 'style', style: { ...s.style, ...change } });
+  const volume = el('input');
+  volume.type = 'range'; volume.min = '0'; volume.max = '25'; volume.step = '1';
+  volume.value = String(Math.round(s.style.clickVolume * 100));
+  volume.disabled = s.busy || !s.style.effects;
+  volume.onchange = () => update({ clickVolume: Number(volume.value) / 100 });
+  const label = el('label', 'Camera-click volume');
+  label.append(volume);
+  return fold('effects', 'timing', el('summary', 'Video effects'),
+    checkbox('Transition effects', s.style.effects, (effects) => update({ effects }), s.busy),
+    label, checkbox('Camera-click flash', s.style.flash, (flash) => update({ flash }), s.busy || !s.style.effects || s.style.reducedMotion),
+    checkbox('Reduced motion', s.style.reducedMotion, (reducedMotion) => update({ reducedMotion }), s.busy));
 }
 
 function storyboard(s: DeskState) {
   const section = anchor(el('section'), 'storyboard');
+  const format = choice('Video format', Object.entries(videoFormats).map(([id, preset]) => [id, preset.label]), s.format,
+    (value) => void send({ type: 'format', format: value as VideoFormat }));
+  format.disabled = s.busy;
   section.append(s.plan ? bar(el('h2', 'Storyboard'),
-    anchor(row(button('Preview video', { type: 'preview' }, s.busy, true), button('Export MP4', { type: 'export' }, s.busy || !s.preview)), 'finish')) : el('h2', 'Storyboard'));
+    anchor(row(format, button('Preview video', { type: 'preview' }, s.busy, true),
+      button('Export MP4', { type: 'export' }, s.busy || !s.preview)), 'finish')) : el('h2', 'Storyboard'));
   const presets: [string, string][] = [['full_project', 'Full Project'], ['build_update', 'Build Update']];
   if (s.sample) section.append(row(...presets.map(([preset, label]) => button(label + ' sample', { type: 'sample', preset: preset as Preset }, s.busy))));
   if (!s.story) {
@@ -287,11 +363,19 @@ function storyboard(s: DeskState) {
     ? 'Director: Sarvam 105B' : 'Director: local'));
   if (s.narration === 'stock' && s.cloud) section.append(checkbox('Use Saaras for caption and reveal timing (sends synthesized narration)', s.alignEnabled,
     (enabled) => void send({ type: 'align', enabled })));
-  if (s.preview) section.append(player(s.preview));
+  if (s.preview) {
+    const video = player(s.preview);
+    if (s.format === 'landscape_16_9') video.classList.add('landscape');
+    section.append(video);
+  }
+  section.append(effects(s));
   if (s.plan) {
+    if (s.plan.opening) section.append(el('h3', openingForPlan(s.plan).displayTitle));
     const list = el('div', '', 'list');
     list.append(...s.plan.beats.map((beat, index) => beatCard(s, beat, index)));
     section.append(list);
+    if (s.diagnostics?.warnings.length) section.append(fold('render-notes', '', el('summary', 'Render notes'),
+      ...s.diagnostics.warnings.map((warning) => el('p', warning))));
   } else section.append(el('p', 'Chirp picks the moments, matches your approved shots and writes what the voice says.', 'empty'));
   return section;
 }

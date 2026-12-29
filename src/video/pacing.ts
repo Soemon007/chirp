@@ -77,17 +77,35 @@ export function alignmentClips(bytes: Uint8Array, frameCounts: number[]) {
   return clips;
 }
 
-const normalize = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+const numberWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const hindiNumbers = ['शून्य', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ', 'दस'];
+export const normalizeTimingWord = (word: string) => {
+  const token = word.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}.]/gu, '').replace(/^\.|\.$/gu, '')
+    .replace(/[०-९]/gu, (digit) => String(digit.charCodeAt(0) - 0x966));
+  const numeral = Math.max(numberWords.indexOf(token), hindiNumbers.indexOf(token));
+  return numeral >= 0 ? String(numeral) : token;
+};
+
+export function captionWordsMatch(script: string, words: Word[], duration: number) {
+  if (!words.length || words.at(-1)!.end > duration + 0.12) return false;
+  const tokens = script.trim().split(/\s+/u).map(normalizeTimingWord);
+  return tokens.length === words.length && tokens.every((token, index) => token === normalizeTimingWord(words[index]!.text));
+}
+
+export function captionCueBreaks(words: Word[], frames: number[]) {
+  const wanted = new Set(frames);
+  return new Set(words.flatMap((word, index) => wanted.has(Math.ceil(word.start * storyFps - 1e-7)) ? [index] : []));
+}
 
 export function revealFrame(phrases: string[], words: Word[], fps: number, duration: number): number | undefined {
-  const tokens = words.map(({ text }) => normalize(text));
+  const tokens = words.map(({ text }) => normalizeTimingWord(text));
   for (const phrase of phrases) {
-    const cue = phrase.trim().split(/\s+/u).map(normalize).filter(Boolean);
+    const cue = phrase.trim().split(/\s+/u).map(normalizeTimingWord).filter(Boolean);
     if (!cue.length) continue;
     const hits = tokens.flatMap((_, i) => cue.every((token, j) => tokens[i + j] === token) ? [i] : []);
     if (hits.length !== 1) continue;
     const word = words[hits[0]!]!;
-    if (word.end > word.start && word.start >= 0 && word.end <= duration + 0.05) return Math.ceil(word.start * fps);
+    if (word.end > word.start && word.start >= 0 && word.end <= duration + 0.05) return Math.ceil(word.start * fps - 1e-7);
   }
 }
 

@@ -55,6 +55,11 @@ export class MemoryStore {
     return String(this.get('SELECT id FROM projects WHERE root=? AND scope=?', location.root, location.scope)!.id);
   }
 
+  projectName(project: string) {
+    const row = this.get('SELECT root,scope FROM projects WHERE id=?', project);
+    return row ? String(row.scope || row.root).split(/[\\/]/u).filter(Boolean).at(-1) : undefined;
+  }
+
   state(project: string) {
     const row = this.get('SELECT enabled, baseline, frontier, indexed, issue FROM projects WHERE id=?', project)!;
     const baseline = row.baseline === null ? null : json<{ head: string | null; roots: string[] }>(row.baseline);
