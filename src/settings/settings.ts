@@ -40,7 +40,7 @@ const slider = (key: keyof typeof RANGE, label: string, hint = '') => row(label,
     back.style.visibility = Math.abs(v.prefs[key] - DEFAULTS[key]) < 0.005 ? 'hidden' : '';
     show();
   });
-  return h('div', { class: 'slider' }, input, out, back);
+  return h('div', { class: 'slider' }, back, input, out);
 });
 
 function choice<K extends keyof Prefs>(key: K, label: string, hint: string, options: readonly (readonly [Prefs[K], string])[]) {
