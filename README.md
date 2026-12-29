@@ -104,7 +104,7 @@ Now the real thing. Open **Settings**, **Project** and paste your Sarvam key. If
 
 | Ignore it and it gets grumpier | It drafts in Hinglish or English | You pick the kind of post |
 |---|---|---|
-| ![A fed-up penguin counts your commits and tells you to post](docs/screens/fed-up.png) | ![A sample LinkedIn draft in Hinglish with editing and evidence controls](docs/screens/v2-linkedin-hinglish.png) | ![The category picker with all seven post categories](docs/screens/v2-categories.png) |
+| ![A fed-up penguin counts your commits and tells you to post](docs/screens/fed-up.png) | ![A sample LinkedIn draft in Hinglish with editing and evidence controls](docs/screens/v2-linkedin-hinglish.png) | ![The Write a post form, with category, writing style, dates, platform and language](docs/screens/v2-compose.png) |
 
 The pictures show sample mode, which works without a Sarvam key.
 
