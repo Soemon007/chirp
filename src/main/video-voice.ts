@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { systemPreferences } from 'electron';
+import { shell, systemPreferences } from 'electron';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -57,7 +57,9 @@ export class VideoVoice {
 
   static readonly available = process.platform === 'win32' || (process.platform === 'darwin' && existsSync(macHelper));
 
-  constructor(private readonly heard: (intent: Spoken) => void, private readonly ended: () => void) {}
+  /** `words` hears what was understood, or null when the microphone gives only silence. Nothing keeps it. */
+  constructor(private readonly heard: (intent: Spoken) => void, private readonly ended: (why: string) => void,
+    private readonly words: (words: string | null) => void = () => {}) {}
   get listening() { return this.ready && !!this.child; }
 
   async start(): Promise<void> {
@@ -80,9 +82,10 @@ export class VideoVoice {
       const finish = () => {
         clearTimeout(timer);
         if (this.child === child) {
+          const started = this.ready;
           this.child = null;
           this.ready = false;
-          this.ended();
+          if (started) this.ended(why);
         }
         reject(new Error(why));
       };
@@ -92,13 +95,16 @@ export class VideoVoice {
       createInterface({ input: child.stdout }).on('line', (line) => {
         if (this.child !== child) return;
         if (WHY[line]) why = WHY[line];
+        else if (line.startsWith('failed')) why = 'macOS speech recognition failed:' + line.slice(6);
         else if (line === 'ready') { this.ready = true; clearTimeout(timer); resolve(); }
         else if (!this.ready) return;
         else if (!mac) { if (line === 'still' || line === 'clip') this.heard(line); }
+        else if (line === 'silent') this.words(null);
         else {
           const [turn = '', words = ''] = line.split('\t');
-          const spoken = turn === acted ? null : spokenCommand(words);
-          if (!spoken) return;
+          if (turn === acted || !words) return;
+          const spoken = spokenCommand(words);
+          if (!spoken) return this.words(words.length > 70 ? '…' + words.slice(-70) : words);
           acted = turn; // The rest of this turn still holds the same words.
           child.stdin.write('next\n');
           this.heard(spoken);
@@ -113,6 +119,14 @@ export class VideoVoice {
     this.ready = false;
     child?.kill();
   }
+}
+
+const SOUNDS = { heard: 'Pop', saved: 'Glass', stopped: 'Basso' };
+
+/** Tells somebody who looks at another window what became of a spoken command. */
+export function captureSound(what: keyof typeof SOUNDS) {
+  if (process.platform !== 'darwin') { shell.beep(); return; }
+  spawn('/usr/bin/afplay', [`/System/Library/Sounds/${SOUNDS[what]}.aiff`], { stdio: 'ignore' }).on('error', () => {});
 }
 
 /** macOS speaks into a file. Around 175 words a minute is its normal speed. */

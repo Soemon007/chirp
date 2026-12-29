@@ -46,9 +46,11 @@ if (liveCapture) {
   const page = '<!doctype html><title>' + fixtureTitle + '</title><body style="background:#fbf19b;color:#15222a;font:28px sans-serif"><h1>Chirp test fixture</h1><p>Local window capture only</p></body>';
   await writeFile(join(fixtureDir, 'fixture.cjs'), `
     const {app,BrowserWindow}=require('electron');
+    const {existsSync}=require('node:fs');
     app.whenReady().then(() => {
       const win = new BrowserWindow({title:${JSON.stringify(fixtureTitle)},width:640,height:460});
       win.loadURL('data:text/html,'+encodeURIComponent(${JSON.stringify(page)}));
+      setInterval(() => { if (existsSync(${JSON.stringify(join(profile, 'retitle'))})) win.setTitle('another file'); }, 200);
     });
   `);
   fixture = spawn(createRequire(import.meta.url)('electron'), [fixtureDir, `--user-data-dir=${join(profile, 'fixture-profile')}`], { stdio: 'ignore' });
@@ -167,13 +169,15 @@ try {
     if (process.env.CHIRP_HEY_RECORDING) {
       // The recording says “Hey Chirp, take a screenshot”, and a while later “Hey Chirp, record a clip”.
       for (const asset of (await action({ type: 'state' })).media) await action({ type: 'remove', id: asset.id });
+      // An editor names its window after the open file. That must not end the capture.
+      await writeFile(join(profile, 'retitle'), '');
       const listening = await action({ type: 'voice', enabled: true });
       assert.ok(listening.listening, listening.status);
       for (const label of ['Screen still', 'Screen clip']) {
         await until(`“Hey Chirp” to save a ${label}`, async () => {
-          const { media } = await action({ type: 'state' });
-          // Chirp keeps the same picture only once, and its own preview of a window that doesn't change would be it.
-          for (const asset of media) if (asset.label === 'Stable preview') await action({ type: 'remove', id: asset.id });
+          const { media, listening, status } = await action({ type: 'state' });
+          assert.ok(listening, status);
+          if (status.startsWith('Heard')) console.log(status);
           return media.some((asset) => asset.label === label);
         }, 45_000);
         console.log(`“Hey Chirp” saved a ${label}.`);
