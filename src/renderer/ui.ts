@@ -6,6 +6,7 @@ import { xLength } from '../core/xlength';
 import { Bird, type Mood } from './bird';
 import { Shape } from './shape';
 import { h, type Child, type Props } from './dom';
+import { icon } from '../shared/icons';
 import { MAX_SECONDS, Recorder } from './recorder';
 import { STOPS } from './tour';
 import { categories, tones, type PostRequest } from '../posts/types';
@@ -35,7 +36,7 @@ const sample = (mock: boolean) =>
 
 const closeButton = () => {
   const b = button('', 'close', () => chirp.send({ type: 'close' }), { 'aria-label': 'Close' });
-  b.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg>';
+  b.append(icon('close'));
   return b;
 };
 
@@ -74,11 +75,9 @@ function nudge(s: View<'nudge'>): Child[] {
 
 // ---- one question ------------------------------------------------------
 
-const MIC = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="5.600" y="1.500" width="4.800" height="8" rx="2.400" fill="currentColor"/><path d="M3.200 7.500a4.800 4.800 0 0 0 9.600 0M8 12.300v2.200" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round"/></svg>';
 const micButton = (label: string, cls: string, onclick: () => void) => {
   const b = button('', `${cls} mic`, onclick);
-  b.innerHTML = MIC;
-  b.append(label);
+  b.append(icon('mic'), label);
   return b;
 };
 
@@ -200,7 +199,7 @@ function ask(s: View<'ask'>): Child[] {
   if (s.logged) afterMount = () => bubble.querySelector<HTMLElement>('button.primary')?.focus();
   return [...top,
     h('div', { class: 'row' }, micButton('Speak', 'primary', () => void listen()),
-      button('Type', 'secondary tall', () => { mine.typing = true; chirp.send({ type: 'typing' }); again(); }),
+      button('Type', 'secondary', () => { mine.typing = true; chirp.send({ type: 'typing' }); again(); }),
       h('span', { class: 'gap' }), button('Not now', 'plain', () => chirp.send({ type: 'not-now' }))),
     s.logged && s.waiting > 0 && h('div', { class: 'row links' },
       button('Write a post', 'link', () => chirp.send({ type: 'write-post' })), button('Open diary', 'link', () => chirp.send({ type: 'open-diary' }))),
@@ -211,7 +210,7 @@ function saved(s: View<'saved'>): Child[] {
   return [
     h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, s.line), h('span', { class: 'gap' }), closeButton()),
     h('div', { class: 'row foot' }, button('Write a post', 'primary', () => chirp.send({ type: 'write-post' })),
-      button('Open diary', 'secondary tall', () => chirp.send({ type: 'open-diary' })), h('span', { class: 'gap' }), button('Later', 'plain', () => chirp.send({ type: 'close' }))),
+      button('Open diary', 'secondary', () => chirp.send({ type: 'open-diary' })), h('span', { class: 'gap' }), button('Later', 'plain', () => chirp.send({ type: 'close' }))),
   ];
 }
 
@@ -249,7 +248,7 @@ function diary(s: View<'diary'>): Child[] {
     s.entries.length ? h('ul', { class: 'entries', tabIndex: 0, 'aria-label': 'Entries, newest first' }, ...s.entries.map(entry))
       : h('p', { class: 'body' }, "Nothing yet. I'll ask when something happens, or click me to tell me yourself."),
     h('div', { class: 'row foot' }, h('span', { class: 'hint' }, s.clips ? 'Only on this computer.' : 'Kept on this computer, outside your project.'), h('span', { class: 'gap' }),
-      s.clips > 0 && button('Make a short', 'secondary tall', () => chirp.send({ type: 'make-short' })),
+      s.clips > 0 && button('Make a short', 'secondary', () => chirp.send({ type: 'make-short' })),
       s.waiting > 0 && button('Write a post', 'primary', () => chirp.send({ type: 'write-post' }))),
   ];
 }
@@ -349,7 +348,7 @@ function postScope(s: View<'post-scope'>): Child[] {
   const event = select('Development event', [['', 'Suggest a story'], ...s.options.events.map(({ id, title }): [string, string] => [id, title])], previous?.eventId ?? '');
   const platform = select('Platform', [['x', 'X'], ['linkedin', 'LinkedIn']], s.platform);
   const language = select('Language', [['english', 'English'], ['hinglish', 'Hinglish']], s.language);
-  const tone = select('Writing style', tones.map((name): [string, string] => [name, name.replaceAll('_', ' ')]), previous?.tone ?? 'personal_technical');
+  const tone = select('Writing style', tones.map((name): [string, string] => [name, name[0]!.toUpperCase() + name.slice(1).replaceAll('_', ' ')]), previous?.tone ?? 'personal_technical');
   const from = h('input', { type: 'date', value: previous?.from ?? '', 'aria-label': 'Start date, inclusive' });
   const to = h('input', { type: 'date', value: previous?.to ?? '', 'aria-label': 'End date, exclusive' });
   const link = h('input', { type: 'url', value: previous?.link ?? '', placeholder: 'Public HTTPS link', 'aria-label': 'Optional approved public link' });
@@ -373,16 +372,16 @@ function postScope(s: View<'post-scope'>): Child[] {
     to: period.hidden ? undefined : to.value, link: link.value, context: skip ? undefined : context.value,
   } });
   return [
-    h('div', { class: 'row head' }, h('h2', {}, 'Write a post'), sample(s.mock), h('span', { class: 'gap' }), closeButton()),
-    !s.options.available && h('p', {}, 'Project memory is off for this folder.'),
-    s.message && h('p', { role: 'status' }, s.message),
-    s.options.available && s.options.saved.length > 0 && h('details', {}, h('summary', {}, 'Saved drafts'),
+    h('div', { class: 'row head' }, h('p', { class: 'title' }, 'Write a post'), sample(s.mock), h('span', { class: 'gap' }), closeButton()),
+    !s.options.available && h('p', { class: 'body' }, 'Project memory is off for this folder.'),
+    s.message && h('p', { class: 'body', role: 'status' }, s.message),
+    s.options.available && s.options.saved.length > 0 && h('details', { class: 'post-evidence' }, h('summary', {}, 'Saved drafts'),
       h('div', { class: 'post-fields' }, ...s.options.saved.map((item) =>
         button(item.title, 'link', () => chirp.send({ type: 'post-resume', id: item.id }))))),
-    s.options.available && h('div', { class: 'post-fields' }, field('Category', category), aspectField, eventField, period,
-      h('div', { class: 'post-grid' }, field('Platform', platform), field('Language', language)), field('Writing style', tone),
+    s.options.available && h('div', { class: 'post-fields' }, h('div', { class: 'post-grid' }, field('Category', category), field('Writing style', tone)), aspectField, eventField, period,
+      h('div', { class: 'post-grid' }, field('Platform', platform), field('Language', language)),
       field('Approved link', link), field(s.clarify ? 'Your answer' : 'Context', context)),
-    h('div', { class: 'row' },
+    h('div', { class: 'row foot' },
       s.options.available && button(s.clarify ? 'Use answer' : 'Draft from memory', 'primary', () => submit(false)),
       s.clarify && button('Skip question', 'secondary', () => submit(true)),
       button('Quick draft', s.options.available ? 'link' : 'primary', () => chirp.send({ type: 'post-quick', platform: platform.value as Platform }))),
@@ -447,12 +446,12 @@ function draft(s: View<'draft'>, wasDraft: boolean): Child[] {
   return [
     h('div', { class: 'row head' }, platforms.el, languages.el, h('span', { class: 'gap' }), closeButton()),
     area,
-    s.validationError && h('p', { role: 'alert' }, s.validationError),
+    s.validationError && h('p', { class: 'problem', role: 'alert' }, s.validationError),
     s.grounded && h('details', { class: 'post-evidence' }, h('summary', {}, 'Post evidence'),
       s.grounded.coverage && h('p', {}, 'Recorded memory: ' + s.grounded.coverage),
       h('ul', {}, ...s.grounded.evidence.map((item) => h('li', {}, item.text,
         h('small', {}, [item.status, ...(item.references?.length ? item.references : [item.source])].join(' · ')))))),
-    s.grounded && h('div', { class: 'row' },
+    s.grounded && h('div', { class: 'row tools' },
       button('Save edits', 'link', () => { if (!open.disabled) chirp.send({ type: 'post-save', text: area.value }); }),
       button('Regenerate', 'link', () => chirp.send({ type: 'post-variant', platform: s.platform, language: s.language, regenerate: true })),
       button('Make video', 'link', () => chirp.send({ type: 'post-video', text: area.value })),
@@ -499,21 +498,14 @@ function tour(): Child[] {
     at.show(),
     at.body && h('p', { class: 'body' }, at.body),
     h('div', { class: 'row foot' }, h('span', { class: 'stops', role: 'img', 'aria-label': `Stop ${stop + 1} of ${stops.length}` }, ...stops.map((_, i) => h('i', { class: i === stop ? 'on' : '' }))), h('span', { class: 'gap' }),
-      stop > 0 && button('Back', 'secondary tall', () => goTo(stop - 1)),
+      stop > 0 && button('Back', 'secondary', () => goTo(stop - 1)),
       last ? button(nest.name === null ? 'Give me a folder' : 'Done', 'primary', end) : button('Next', 'primary', () => goTo(stop + 1))),
   ];
 }
 
 const FOLDER = `<svg viewBox="0 0 64 52" width="64" height="52" aria-hidden="true">
-  <defs>
-    <linearGradient id="folder-body" x2="0" y2="1">
-      <stop offset="0" stop-color="#364357"/>
-      <stop offset="1" stop-color="#222B3A"/>
-    </linearGradient>
-  </defs>
-  <path fill="#2D3849" d="M2 48V8q0-5 5-5h17q3 0 5 2l4 5h24q5 0 5 5v33z"/>
-  <path class="folder-strip" d="M0 20q0-4 4-4h56q4 0 4 4v14H0z"/>
-  <path fill="url(#folder-body)" d="M0 34h64v12q0 5-5 5H5q-5 0-5-5z"/>
+  <path fill="#b93a18" d="M2 46V8q0-5 5-5h17q3 0 5 2l4 5h24q5 0 5 5v31z"/>
+  <path fill="#e4683d" d="M0 21q0-5 5-5h54q5 0 5 5v24q0 5-5 5H5q-5 0-5-5z"/>
 </svg>`;
 
 /** Asks for a folder. The whole window takes it, and the empty spot in front of the penguin shows where it goes. */
@@ -524,8 +516,8 @@ function dropScene(s: View<'setup'>): Child[] {
     h('div', { class: 'row head' }, h('p', { class: 'title', role: 'status' }, s.change ? 'Where shall I live now?' : 'Drop your project folder on me.'), h('span', { class: 'gap' }), closeButton()),
     h('div', { class: 'drop' }, icon, h('p', {}, h('b', { class: 'before' }, isMac ? 'Drag a folder here from Finder' : 'Drag a folder here from File Explorer'), h('b', { class: 'over' }, 'Let go, I have it!'))),
     s.error && h('p', { class: 'problem', role: 'alert' }, s.error),
-    h('div', { class: 'row foot' }, button('Browse instead', 'secondary tall', () => chirp.send({ type: 'pick-folder' })),
-      s.pretend && button('Use a sample', 'secondary tall', () => chirp.send({ type: 'sample-folder' }))),
+    h('div', { class: 'row foot' }, button('Browse instead', 'secondary', () => chirp.send({ type: 'pick-folder' })),
+      s.pretend && button('Use a sample', 'secondary', () => chirp.send({ type: 'sample-folder' }))),
     h('p', { class: 'hint note' }, s.pretend
       ? isMac ? "This is a preview. I put my icon on the folder until you quit, and never read your files." : "This is a preview. I only borrow the folder's name and never open it."
       : 'It needs your Git repository in it. I only look inside this folder.' + (isMac ? ' It wears my icon in Finder while I watch it.' : '')),
@@ -655,8 +647,6 @@ function render(s: UiState) {
   document.getElementById('nest-name')!.textContent = waiting ? 'folder goes here' : nest.name ?? (at ? 'my-project' : '');
   dot.hidden = at ? !at.filming : nest.replay === 'off';
   if (at) dot.dataset.replay = 'on'; else dot.dataset.replay = nest.replay;
-  if (s.view === 'nudge') bubble.dataset.level = String(s.level);
-  else if (s.view !== 'hidden') delete bubble.dataset.level;
   if (s.view !== 'ask') { stopListening(); reply = null; lastAsk = null; }
   if (s.view !== 'tour') toldStop = -1;
   const sameStop = s.view === 'tour' && toldStop === stop;
