@@ -1,6 +1,6 @@
 import type { ClipboardHolds, PictureChoice, PictureView, StandInVoice, UiAction, UiState } from '../shared/ipc';
 import { evidence } from '../core/moments';
-import type { ActivityContext, Brain, Clip, DiaryEntry, Drafts, Language, Moment, Platform, Recording, Speech } from '../shared/types';
+import type { ActivityContext, Brain, Clip, DiaryEntry, Drafts, Language, Line, Moment, Platform, Recording, Speech } from '../shared/types';
 import { planOpen } from './compose';
 import { sentSummary } from './summary';
 import type { DiaryAccess } from './diary';
@@ -63,9 +63,14 @@ const PASTE_MS = 14_000;
 /** Long enough to go to the browser, paste, and come back for the other half. */
 const PICTURE_MS = 90_000;
 
-export function savedLine(waiting: number, language: Language): string {
-  if (language === 'english') return waiting === 1 ? 'Got it. One story in the diary.' : `Got it. ${waiting} stories in the diary.`;
-  return waiting === 1 ? 'Likh liya! Diary mein ek kahani hai.' : `Likh liya! Diary mein ${waiting} kahaniyan hain.`;
+export function savedLine(waiting: number, language: Language): Line {
+  if (language === 'english') {
+    const text = waiting === 1 ? 'Got it. One story in the diary.' : `Got it. ${waiting} stories in the diary.`;
+    return { text, spoken: text };
+  }
+  return waiting === 1
+    ? { text: 'Likh liya! Diary mein ek kahani hai.', spoken: 'लिख लिया! Diary में एक कहानी है।' }
+    : { text: `Likh liya! Diary mein ${waiting} kahaniyan hain.`, spoken: `लिख लिया! Diary में ${waiting} कहानियाँ हैं।` };
 }
 
 /** Owns the UI state. Every change bumps `turn`; async work checks it before touching the screen. */
@@ -165,7 +170,7 @@ export class Controller {
     this.question = null;
     this.recording = null;
     const waiting = diary.waiting().length;
-    const shown = this.show({ view: 'saved', line: savedLine(waiting, this.deps.language()), waiting });
+    const shown = this.show({ view: 'saved', line: savedLine(waiting, this.deps.language()).text, waiting });
     this.timer = setTimeout(() => { if (shown === this.turn) this.hide(); }, SAVED_MS);
   }
 
@@ -336,7 +341,7 @@ export class Controller {
   }
 
   /** Folders, the key and waking the penguin need Electron, so main handles those. */
-  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' | 'replay-pause' | 'replay-on' | 'open-privacy' | 'clip-show' | 'clip-drag' | 'tour-start' | 'tour-end' | 'sample-mode' | 'get-key' | 'open-settings' }>): void {
+  handle(a: Exclude<UiAction, { type: 'pick-folder' | 'drop-folder' | 'sample-folder' | 'save-key' | 'wake' | 'typing' | 'replay-pause' | 'replay-on' | 'open-privacy' | 'clip-show' | 'clip-drag' | 'tour-start' | 'tour-end' | 'sample-mode' | 'get-key' | 'open-settings' | 'mute' }>): void {
     switch (a.type) {
       case 'answer':
         if (this.state.view === 'ask') this.answer(a.text);

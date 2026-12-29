@@ -51,15 +51,21 @@ export class Bird {
       : flap(audio.currentTime * 1000)));
   }
 
-  /** Speaks with the computer's own voice. Stays silent if it has none for the language. */
-  standIn(text: string, lang: string, chars: number) {
+  /** Speaks with the computer's own voice. Without a Hindi one, an English voice reads `line`, which is in Roman letters. */
+  standIn(text: string, lang: string, line: string) {
+    const chars = line.length;
     this.hush();
     const run = this.run;
     const speak = () => {
-      const voices = speechSynthesis.getVoices().filter((v) => v.lang.replace('_', '-') === lang);
-      const voice = voices.find((v) => /premium|enhanced/i.test(v.name)) ?? voices[0];
+      const all = speechSynthesis.getVoices();
+      const best = (start: string) => {
+        const voices = all.filter((v) => v.lang.replace('_', '-').startsWith(start));
+        return voices.find((v) => /premium|enhanced/i.test(v.name)) ?? voices[0];
+      };
+      const own = best(lang);
+      const voice = own ?? best('en-IN') ?? best('en');
       if (!voice) return this.chatter(run, Math.min(2200, 400 + chars * 28));
-      const u = Object.assign(new SpeechSynthesisUtterance(text), { voice, lang, volume: this.volume });
+      const u = Object.assign(new SpeechSynthesisUtterance(own ? text : line), { voice, lang: voice.lang, volume: this.volume });
       u.onstart = () => { if (run === this.run) { const start = performance.now(); this.animate(run, () => flap(performance.now() - start)); } };
       u.onend = u.onerror = () => { if (run === this.run) this.hush(); };
       speechSynthesis.speak(u);

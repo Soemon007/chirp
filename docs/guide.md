@@ -8,7 +8,7 @@ Everything Chirp can do, in detail. For a quick look, start with the [README](..
 |---|---|
 | Look | Size of the penguin, its size while it sleeps, whether it naps in view or hides |
 | Accessibility | Text size, stronger contrast, less movement |
-| Voice | Hinglish or English, voice on or off, volume |
+| Voice | Hinglish or English, voice on or off, volume. The speaker on the penguin's folder and the tray menu mute it too, and it stays muted until you change it |
 | Nudges | How often it speaks up, and whether it gets pushier |
 | Clips | Instant replay, clip length, automatic clip saving, and access to Video studio |
 | Shortcuts | Both key combinations |

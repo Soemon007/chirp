@@ -35,11 +35,11 @@ it('naps first, asks about three moments, then gets pushier until called', () =>
   expect(seen).toHaveLength(8);
 });
 
-it('is silent when the user comes to tell something', () => {
+it('speaks when the user comes to tell something', () => {
   const { p, questions } = make();
   p.tell();
   expect(questions[0]).toMatchObject({ moment: { kind: 'logged' }, speech: null });
-  expect(questions[0]!.standIn).toBeUndefined();
+  expect(questions[0]!.standIn).toEqual({ text: 'क्या हुआ? बोलो, diary में लिख दूँ।', lang: 'hi-IN' });
 });
 
 it('keeps every sample labelled and within the limit, and uses the user\'s own words', async () => {

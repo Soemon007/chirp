@@ -97,7 +97,7 @@ Now the real thing. Open **Settings**, **Project** and paste your Sarvam key. If
 | It can't hear you | Allow the microphone for desktop apps in your system's privacy settings, or type the answer. |
 | No tray icon | Look behind the `^` arrow next to the clock. |
 | "I can't find Git" | Install Git, open a new terminal, and start Chirp again. |
-| No sound | Sample mode is silent. In live mode, check the volume; the bubble works without the voice. |
+| No sound | Click the speaker on the penguin's folder to unmute it, then check the volume in the settings. Without a Sarvam key, Chirp uses your computer's own voice. |
 | PowerShell says scripts are disabled | Use Command Prompt, or type `npm.cmd` instead of `npm`. |
 
 ## What it looks like

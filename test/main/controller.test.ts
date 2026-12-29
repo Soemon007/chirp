@@ -252,6 +252,7 @@ describe('parseAction', () => {
   it('keeps only known fields', () => {
     expect(parseAction({ type: 'choose', platform: 'x', extra: 1 })).toEqual({ type: 'choose', platform: 'x' });
     expect(parseAction({ type: 'save-key', key: ' k ' })).toEqual({ type: 'save-key', key: 'k' });
+    expect(parseAction({ type: 'mute', voice: 1 })).toEqual({ type: 'mute' });
   });
   it.each([null, 'close', {}, { type: 'quit' }, { type: 'choose', platform: 'mastodon' }, { type: 'open', platform: 'x' },
     { type: 'open', platform: 'x', text: '  ' }, { type: 'open', platform: 'x', text: 'a'.repeat(10_001) }, { type: 'save-key', key: 3 }])('rejects %j', (raw) => {

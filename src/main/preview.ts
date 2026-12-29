@@ -1,5 +1,6 @@
 import { fallbackLine, MockBrain } from '../core/brain';
 import { fallbackQuestion } from '../core/moments';
+import { standInFor } from '../shared/ipc';
 import type { ActivityContext, DiaryEntry, Drafts, Language, Line, Moment, PostText } from '../shared/types';
 import type { Nudge, Question } from './controller';
 
@@ -151,11 +152,10 @@ export class Preview {
   private ask(moment: Moment) {
     const language = this.stage.language();
     const line = fallbackQuestion(moment, language);
-    // Silent when the user came to speak.
-    this.stage.question({ moment, line: line.text, speech: null, ...(moment.kind === 'logged' ? {} : { standIn: this.voice(line) }) });
+    this.stage.question({ moment, line: line.text, speech: null, standIn: this.voice(line) });
   }
 
-  private voice = (line: Line) => ({ text: line.spoken, lang: this.stage.language() === 'hinglish' ? 'hi-IN' : 'en-IN' });
+  private voice = (line: Line) => standInFor(line.spoken, this.stage.language());
 
   private play() {
     clearTimeout(this.timer);

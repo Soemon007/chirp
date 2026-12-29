@@ -5,8 +5,11 @@ import type { Clip, CommitInfo, DiaryEntry, Drafts, Language, Platform, Speech }
 /** A screenshot the user can paste into the post. It never leaves the computer. */
 export interface PictureView { preview: string }
 export interface PictureChoice { id: string; name: string; preview: string }
-/** Preview only: read out by the computer's own voice, because there is no Sarvam key to make a real one. */
+/** Read out by the computer's own voice when there is no Bulbul clip: without a key, in the preview, or when Sarvam can't be reached. */
 export interface StandInVoice { text: string; lang: string }
+export const standInFor = (spoken: string, language: Language): StandInVoice => ({ text: spoken, lang: language === 'hinglish' ? 'hi-IN' : 'en-IN' });
+/** Something to say about what is already on the screen. */
+export interface Utterance { line: string; speech: Speech | null; standIn: StandInVoice }
 /** The settings that the penguin and its bubble follow. */
 export type Look = Pick<Prefs, 'size' | 'napSize' | 'text' | 'calm' | 'contrast' | 'voice' | 'volume' | 'tellKeys' | 'clipKeys' | 'clipSeconds'>;
 
@@ -99,6 +102,8 @@ export type UiAction =
   | { type: 'sample-mode' }
   | { type: 'get-key' }
   | { type: 'open-settings' }
+  /** Turns the voice off, or on again. */
+  | { type: 'mute' }
   | { type: 'save-key'; key: string }
   | { type: 'retry' }
   | { type: 'close' };
@@ -109,6 +114,7 @@ export interface ChirpApi {
   /** Whether the pointer is over something clickable; elsewhere the window lets clicks through. */
   setInteractive(on: boolean): void;
   onNest(cb: (n: NestView) => void): void;
+  onSay(cb: (u: Utterance) => void): void;
   /** A folder dropped on the penguin. Only the preload script can learn its path. */
   dropFolder(file: File): void;
   /** Asks the system for the microphone. False when the user has said no. */
