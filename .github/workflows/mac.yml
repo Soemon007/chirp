@@ -1,0 +1,47 @@
+name: Mac
+
+on:
+  push:
+    branches: [main]
+  # Run by hand, it also adds the Mac app to the release named after the version in package.json.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package:mac
+      - name: Install it
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/chirp release/Chirp-Mac.dmg
+          cp -R /tmp/chirp/Chirp.app /Applications/
+          hdiutil detach /tmp/chirp
+          codesign --verify --deep --strict /Applications/Chirp.app
+          echo "CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp" >> "$GITHUB_ENV"
+      - name: Capture a window with it
+        run: node scripts/smoke-video.mjs --capture
+        timeout-minutes: 3
+      - name: Make a video with it
+        run: node scripts/smoke-video.mjs --export
+        timeout-minutes: 3
+      - name: Run it and commit something
+        run: node scripts/smoke.mjs
+        timeout-minutes: 4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chirp-Mac
+          path: release/Chirp-Mac.dmg
+      - if: github.event_name == 'workflow_dispatch'
+        run: gh release upload "v$(node -p "require('./package.json').version")" release/Chirp-Mac.dmg --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}

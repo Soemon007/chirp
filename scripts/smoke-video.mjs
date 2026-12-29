@@ -164,6 +164,18 @@ try {
     }
     const streams = probe(join(folder, project, clip.id + '.media'));
     if (streams) assert.deepEqual(streams.map((stream) => stream.codec_type), ['video']);
+    if (process.env.CHIRP_HEY_RECORDING) {
+      // The recording says “Hey Chirp, take a screenshot”, and a while later “Hey Chirp, record a clip”.
+      const count = (state, kind) => state.media.filter((asset) => asset.kind === kind).length;
+      const before = await action({ type: 'state' });
+      const listening = await action({ type: 'voice', enabled: true });
+      assert.ok(listening.listening, listening.status);
+      for (const kind of ['still', 'clip']) {
+        await until(`the spoken command for a ${kind}`, async () => count(await action({ type: 'state' }), kind) > count(before, kind), 45_000);
+        console.log(`“Hey Chirp” saved a ${kind}.`);
+      }
+      assert.equal((await action({ type: 'voice', enabled: false })).listening, false);
+    }
     fixture.kill();
     await until('capture stops at source loss', async () => !(await action({ type: 'state' })).source);
     console.log(`Approved window capture saved masked still and ${clip.seconds.toFixed(2)}s screen clip, then stopped at source loss.`);

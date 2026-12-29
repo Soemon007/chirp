@@ -26,6 +26,12 @@ Download `Chirp-Setup.exe` from [Releases](https://github.com/Soemon007/chirp/re
 
 The first time, Chirp offers a one-minute tour of everything it does. After that, drag your project folder onto the penguin. Then paste a key from the [Sarvam dashboard](https://dashboard.sarvam.ai), or choose **Try without one** to look around with sample text.
 
+## Get it on a Mac
+
+For Macs with Apple silicon. Download `Chirp-Mac.dmg` from [Releases](https://github.com/Soemon007/chirp/releases), open it and drag Chirp into Applications. The app isn't registered with Apple, so the first time macOS refuses to open it: go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**. Chirp then lives in the menu bar and on the Dock's edge. You also need [Git](https://git-scm.com).
+
+The instant replay and Video studio need one more permission: **System Settings → Privacy & Security → Screen & System Audio Recording**. After an update, macOS may ask for it again.
+
 ## Run it from the code
 
 This works on a Mac and on Windows 10 or 11. You need [Node.js 22 or newer](https://nodejs.org) and [Git](https://git-scm.com).
@@ -235,3 +241,7 @@ Chirp has no server and never posts for you.
 | `src/studio` | Screen replay, narration assembly, and local MP4 rendering with WebCodecs and [Mediabunny](https://mediabunny.dev) |
 
 `npm test` runs the tests. `npm run smoke` starts the real app in sample mode, takes the tour, commits to a throwaway repo, answers a question, follows it to the draft and cuts a short; GitHub runs it on Windows after every push, once from the code and once with the installed app. `npm run package:win` and `scripts/installer.nsi` build the installer. `npm run chirp -- C:\path\to\repo` runs the Sarvam steps on any repo from the command line. Add `--asked 3 --unposted 14` to hear the fed-up version.
+
+## Licence
+
+[MIT](LICENSE)

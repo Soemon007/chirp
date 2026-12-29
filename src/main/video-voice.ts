@@ -1,8 +1,11 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { systemPreferences } from 'electron';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { spokenCommand, type Spoken } from '../video/hey';
 
 const command = `
 $ErrorActionPreference = 'Stop'
@@ -33,27 +36,46 @@ function windowsSpeech(script: string) {
     { windowsHide: true, stdio: 'pipe' });
 }
 
+/** The test speaks through a recording, because a cloud Mac has no microphone. */
+const heyArguments = () => (process.env.CHIRP_HEY_RECORDING ? ['--file', process.env.CHIRP_HEY_RECORDING] : []);
+
+/** Comes with the installed Mac app. macOS doesn't let Chirp use speech recognition when it runs from the code. */
+const macHelper = join(process.resourcesPath ?? '', 'hey-chirp');
+
+const WHY: Record<string, string> = {
+  'no-speech-permission': 'Allow Chirp under System Settings, Privacy & Security, Speech Recognition, then turn Voice Capture on again.',
+  'no-microphone': 'Voice Capture found no microphone it may use. Check System Settings, Privacy & Security, Microphone.',
+  'no-model': 'This Mac has no English speech recognition of its own yet. Turn on Dictation in System Settings, Keyboard, add English, wait for its download, and try again.',
+};
+const WINDOWS_WHY = 'Voice Capture needs microphone access and an installed English Windows speech recognizer.';
+
 /** The operating system's installed speech engine listens locally for two closed phrases. */
 export class VideoVoice {
   private child: ChildProcessWithoutNullStreams | null = null;
   private ready = false;
 
-  static readonly available = process.platform === 'win32';
+  static readonly available = process.platform === 'win32' || (process.platform === 'darwin' && existsSync(macHelper));
 
-  constructor(private readonly heard: (intent: 'still' | 'clip') => void, private readonly ended: () => void) {}
+  constructor(private readonly heard: (intent: Spoken) => void, private readonly ended: () => void) {}
   get listening() { return this.ready && !!this.child; }
 
-  start(): Promise<void> {
-    if (!VideoVoice.available) return Promise.reject(new Error('“Hey Chirp” is available on Windows only. Use the capture buttons.'));
+  async start(): Promise<void> {
+    if (!VideoVoice.available) throw new Error('“Hey Chirp” comes with the installed app on Windows and Mac. Use the capture buttons.');
+    const mac = process.platform === 'darwin';
+    if (mac && !heyArguments().length && !(await systemPreferences.askForMediaAccess('microphone'))) throw new Error(WHY['no-microphone']);
     this.stop();
-    const child = this.child = windowsSpeech(command);
-    child.stdin.end();
+    const child = this.child = mac ? spawn(macHelper, heyArguments(), { stdio: 'pipe' }) : windowsSpeech(command);
+    // The Mac helper leaves when this closes, so it never outlives Chirp.
+    child.stdin.on('error', () => {});
+    if (!mac) child.stdin.end();
     child.stderr.resume();
     return new Promise((resolve, reject) => {
+      let why = mac ? 'Speech recognition did not start on this Mac.' : WINDOWS_WHY;
+      // On a Mac, the person may first have to answer a question from macOS.
       const timer = setTimeout(() => {
         if (this.child === child) this.stop();
-        reject(new Error('Windows speech recognition did not start.'));
-      }, 10_000);
+        reject(new Error(mac ? why : 'Windows speech recognition did not start.'));
+      }, mac ? 60_000 : 10_000);
       const finish = () => {
         clearTimeout(timer);
         if (this.child === child) {
@@ -61,14 +83,25 @@ export class VideoVoice {
           this.ready = false;
           this.ended();
         }
-        reject(new Error('Voice Capture needs microphone access and an installed English Windows speech recognizer.'));
+        reject(new Error(why));
       };
       child.once('error', finish);
-      child.once('exit', finish);
+      child.once('close', finish);
+      let acted = '';
       createInterface({ input: child.stdout }).on('line', (line) => {
         if (this.child !== child) return;
-        if (line === 'ready') { this.ready = true; clearTimeout(timer); resolve(); }
-        else if (this.ready && (line === 'still' || line === 'clip')) this.heard(line);
+        if (WHY[line]) why = WHY[line];
+        else if (line === 'ready') { this.ready = true; clearTimeout(timer); resolve(); }
+        else if (!this.ready) return;
+        else if (!mac) { if (line === 'still' || line === 'clip') this.heard(line); }
+        else {
+          const [turn = '', words = ''] = line.split('\t');
+          const spoken = turn === acted ? null : spokenCommand(words);
+          if (!spoken) return;
+          acted = turn; // The rest of this turn still holds the same words.
+          child.stdin.write('next\n');
+          this.heard(spoken);
+        }
       });
     });
   }

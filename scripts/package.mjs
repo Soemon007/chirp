@@ -1,13 +1,14 @@
 /**
  * Builds an app that starts with a double-click.
  *   node scripts/package.mjs preview    release/…/Chirp Preview.app: made-up content, no key or project needed
+ *   node scripts/package.mjs mac        release/Chirp-darwin-arm64/Chirp.app, which scripts/dmg.sh signs and wraps up
  *   node scripts/package.mjs win        release/Chirp-win32-x64/Chirp.exe, which scripts/installer.nsi wraps up
  */
 import { packager } from '@electron/packager';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
 const kind = process.argv[2];
-if (kind !== 'preview' && kind !== 'win') throw new Error('Say what to build: preview or win');
+if (!['preview', 'mac', 'win'].includes(kind)) throw new Error('Say what to build: preview, mac or win');
 const preview = kind === 'preview';
 const name = preview ? 'Chirp Preview' : 'Chirp';
 
@@ -30,6 +31,13 @@ const [out] = await packager({
     },
     // Apple silicon only runs signed code; this is a local signature, not a Developer ID.
     ...(process.platform === 'darwin' ? { osxSign: { identity: '-', identityValidation: false } } : {}),
+  } : kind === 'mac' ? {
+    platform: 'darwin', arch: 'arm64', appBundleId: 'dev.chirp.app', icon: 'scripts/icon.icns', appCategoryType: 'public.app-category.productivity',
+    extendInfo: {
+      LSUIElement: true, // lives in the menu bar, not the Dock
+      NSMicrophoneUsageDescription: 'Chirp listens while you answer a question, and for “Hey Chirp” while you have that turned on.',
+      NSSpeechRecognitionUsageDescription: 'Chirp uses this Mac’s own speech recognition for “Hey Chirp”. What you say stays on this Mac.',
+    },
   } : {
     platform: 'win32', arch: 'x64', icon: 'scripts/icon.ico',
     win32metadata: { CompanyName: 'Chirp', FileDescription: 'Chirp', ProductName: 'Chirp' },

@@ -8,27 +8,30 @@ jobs:
   mac:
     strategy:
       fail-fast: false
-      matrix:
-        os: [macos-26, macos-15-intel]
+      matrix: { os: [macos-26, macos-15] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: |
-          npm install >/dev/null 2>&1; uname -m; sw_vers | sed -n 2p; npm run build; mkdir -p out
-      - { name: capture, timeout-minutes: 2, continue-on-error: true, run: "node scripts/smoke-video.mjs --capture; echo CAPTURE exit $?" }
-      - { name: fixture, timeout-minutes: 3, continue-on-error: true, run: "node scripts/smoke-video.mjs --fixture=fx --export --preset=full_project; echo FIXTURE exit $?" }
-      - { name: demo, timeout-minutes: 3, continue-on-error: true, run: "node scripts/smoke-video.mjs --export; echo DEMO exit $?" }
-      - { name: smoke, timeout-minutes: 4, continue-on-error: true, run: "node scripts/smoke.mjs; echo SMOKE exit $?" }
-      - name: pictures
-        if: always()
+      - run: npm ci >/dev/null 2>&1; npm run package:mac 2>&1 | tail -20; cp -R release/Chirp-darwin-arm64/Chirp.app /Applications/; ls -la release/*.dmg
+      - name: helper
+        continue-on-error: true
+        timeout-minutes: 3
         run: |
-          screencapture -x end.png || true; mkdir -p out
-          sips -s format jpeg -s formatOptions 45 -Z 1100 end.png --out out/end.jpg >/dev/null || true
-          V=$(ls $TMPDIR/chirp-video-smoke-*/Tidepool*.mp4 2>/dev/null | head -1); echo "video: $V"
-          [ -n "$V" ] && afinfo "$V" | grep -iE "format|duration" || true
-          [ -n "$V" ] && qlmanage -t -s 700 -o out "$V" >/dev/null 2>&1 && sips -s format jpeg out/*.png --out out/video.jpg >/dev/null || true
-          ls smoke | head -40
-          for f in out/*.jpg; do [ -f "$f" ] && echo "IMG $(basename $f .jpg) $(base64 < $f | tr -d '\n')"; done
+          H=/Applications/Chirp.app/Contents/Resources/hey-chirp
+          bash scripts/hey-test.sh $PWD/hey.wav || true
+          cat > d.swift <<'S'
+          import Speech
+          for l in ["en-IN","en-US","en-GB"] { let r = SFSpeechRecognizer(locale: Locale(identifier: l)); print(l, r?.supportsOnDeviceRecognition ?? false, r?.isAvailable ?? false) }
+          S
+          swiftc d.swift -o d && ./d || true
+          (sleep 40) | $H --file $PWD/hey.wav; echo "HELPER exit $?"
+          log show --last 2m --predicate 'process == "tccd" AND eventMessage CONTAINS "Speech"' --style compact 2>/dev/null | tail -8 | cut -c1-400
+      - name: app
+        continue-on-error: true
+        timeout-minutes: 4
+        run: CHIRP_EXE=/Applications/Chirp.app/Contents/MacOS/Chirp CHIRP_HEY_RECORDING=$PWD/hey.wav node scripts/smoke-video.mjs --capture; echo "APP exit $?"
+      - if: always()
+        run: screencapture -x end.png; mkdir -p out; sips -s format jpeg -s formatOptions 45 -Z 1100 end.png --out out/end.jpg >/dev/null; echo "IMG end $(base64 < out/end.jpg | tr -d '\n')"
