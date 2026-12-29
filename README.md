@@ -74,7 +74,7 @@ The first time, Chirp offers a one-minute tour of everything it does. After that
 | Chirp's voice, questions and posts | Hinglish and English |
 | “Hey Chirp” commands | English |
 
-Choose Tamil or Marathi in **Settings → Voice → You answer in**. That choice is newer than the 1.0 download, so for now it needs Chirp [run from the code](#run-from-the-code). Saaras gets the language code, and your answer appears in Roman letters for you to check before it's saved.
+Choose Tamil or Marathi in **Settings → Voice → You answer in**. It's in the Windows download. The Mac download is still version 1.0.0, so on a Mac it needs Chirp [run from the code](#run-it-from-the-code) for now. Saaras gets the language code, and your answer appears in Roman letters for you to check before it's saved.
 
 For spoken Hinglish post nudges, Sarvam 105B can write Roman Hindi for the bubble and Devanagari for Bulbul's voice.
 
