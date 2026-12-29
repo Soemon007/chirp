@@ -18,7 +18,7 @@ import { samplePanel, shotNote, tidepoolPanels } from '../video/sample';
 import { validRegion, type AudioPart, type MediaAsset, type Preset, type RenderShot, type SpokenWord, type StoryAudio, type VideoPlan, type VideoSource } from '../video/types';
 import { piece } from './reel';
 import { Studio } from './studio';
-import { sampleNarration, VideoVoice } from './video-voice';
+import { captureSound, sampleNarration, VideoVoice } from './video-voice';
 
 interface VideoProject {
   id: string;
@@ -61,6 +61,7 @@ export class VideoDesk {
   private readonly aligned = new Map<string, SpokenWord[] | undefined>();
   private stableTimer: NodeJS.Timeout | null = null;
   private sampling = false;
+  private retitled = false;
   private previousFrame: Buffer | null = null;
   private savedFrame: Buffer | null = null;
   private readonly automatic: number[] = [];
@@ -71,19 +72,19 @@ export class VideoDesk {
   constructor(private readonly data: string, private readonly current: () => VideoProject | null,
     private readonly captureChanged: (on: boolean, microphone: boolean) => void) {
     this.studio = new Studio((on) => { if (!on && this.source) this.endCapture('Capture paused. Confirm the window again to resume.'); }, 'story');
-    this.voice = new VideoVoice((intent) => {
-      if (!this.source || !this.voice.listening || this.captureBusy || this.companionAudible ||
-        this.win?.webContents.isCurrentlyAudible()) return;
-      void this.capture(intent).catch((error) => this.message(errorText(error)));
-    }, () => this.message('Voice Capture stopped.'));
+    this.voice = new VideoVoice((intent) => void this.command(intent),
+      (why) => { if (this.source) { captureSound('stopped'); this.message('Voice Capture stopped. ' + why); } },
+      (words) => { if (!this.captureBusy) this.message(words ? `Heard: “${words}”` : 'The microphone is on, but no sound comes in. Check System Settings, Sound, Input.'); });
     ipcMain.handle('video:action', (event, raw: unknown) => {
       if (!this.win || event.senderFrame !== this.win.webContents.mainFrame) return null;
       return this.handle(raw);
     });
     const displayChanged = () => { if (this.source) this.endCapture('Display changed. Confirm the window and crop again.'); };
+    // The work area also changes when the Dock or menu bar hides, which leaves the window as it was.
+    const metricsChanged = (_event: unknown, _display: unknown, changed: string[]) => { if (changed.some((what) => what !== 'workArea')) displayChanged(); };
     screen.on('display-added', displayChanged);
     screen.on('display-removed', displayChanged);
-    screen.on('display-metrics-changed', displayChanged);
+    screen.on('display-metrics-changed', metricsChanged);
     powerMonitor.on('lock-screen', () => { if (this.source) this.endCapture('Capture paused when the computer locked.'); });
   }
 
@@ -243,6 +244,7 @@ export class VideoDesk {
       case 'voice':
         if (action.enabled !== true) { this.voice.stop(); this.status = 'Voice Capture off.'; return; }
         if (!this.source) throw new Error('Confirm a capture window first.');
+        this.message('Starting Voice Capture. Your computer may ask for permission first.');
         await this.voice.start();
         this.status = 'Listening for “Hey Chirp” capture commands.';
         return;
@@ -325,8 +327,26 @@ export class VideoDesk {
     if (this.stableTimer) clearInterval(this.stableTimer);
     this.stableTimer = null;
     this.previousFrame = this.savedFrame = null;
+    this.retitled = false;
     if (this.studio?.keeping) this.studio.stopWindow();
     if (status) this.message(status);
+  }
+
+  /** A spoken command. The person is usually in another window, so sounds say what happened. */
+  private async command(intent: 'still' | 'clip') {
+    const usable = () => !!this.source && this.voice.listening;
+    if (!usable() || this.companionAudible || this.win?.webContents.isCurrentlyAudible()) return;
+    // One of Chirp's own previews may be on its way. It only takes a moment.
+    for (let i = 0; this.captureBusy && i < 20; i++) await new Promise((done) => setTimeout(done, 150));
+    if (!usable()) return;
+    if (this.captureBusy) return this.message('Heard you, but Chirp is still recording. Say it again in a moment.');
+    if (intent === 'clip') captureSound('heard');
+    try {
+      if (await this.capture(intent)) captureSound('saved');
+    } catch (error) {
+      captureSound('stopped');
+      this.message(errorText(error));
+    }
   }
 
   private async capture(kind: 'still' | 'clip' | 'pin', label?: string) {
@@ -345,7 +365,10 @@ export class VideoDesk {
       if (!probe) throw new Error('The capture could not be decoded.');
       const item = await library.save(footage.bytes, probe, { kind: kind === 'still' ? 'still' : 'clip', mime,
         origin: 'capture', capture, label: label ?? (kind === 'still' ? 'Screen still' : 'Screen clip') }, current);
-      this.message('Saved for review.');
+      // The same picture is kept once. When the person asks for it, it becomes theirs instead of Chirp's own preview.
+      const asked = kind !== 'pin' && !label;
+      if (asked && item.label === 'Stable preview') library.saveManifest({ ...item, label: 'Screen still', recordedAt: new Date().toISOString() });
+      this.message(kind === 'still' ? 'Screenshot saved for review.' : 'Clip saved for review.');
       return item;
     } finally { this.captureBusy = false; }
   }
@@ -360,10 +383,11 @@ export class VideoDesk {
       const source = this.source;
       const windows = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } });
       if (session !== this.session) return;
-      if (!windows.some((item) => item.id === source.id && item.name === source.name)) {
-        this.endCapture('The approved window changed. Confirm its source before resuming.');
-        return;
-      }
+      const now = windows.find((item) => item.id === source.id);
+      if (!now) { this.endCapture('The approved window closed. Choose a window to resume.'); return; }
+      // An editor's title follows the open file. Asked-for captures go on, but Chirp saves nothing by itself under another title.
+      this.retitled = now.name !== source.name;
+      if (this.retitled) return;
       if (this.captureBusy || this.busy) return;
       const still = await this.studio.still(true);
       if (!still || session !== this.session) return;
@@ -388,7 +412,7 @@ export class VideoDesk {
   markCommit(head: () => Promise<string | null>) {
     const project = this.current();
     const id = project?.id, session = this.session;
-    if (!this.source || !project || this.captureBusy || !this.savedFrame) return;
+    if (!this.source || this.retitled || !project || this.captureBusy || !this.savedFrame) return;
     if (Date.now() - (this.automatic.at(-1) ?? 0) < 20_000 || this.automatic.length >= 12) return;
     this.automatic.push(Date.now());
     void Promise.all([this.capture('pin', 'Local commit checkpoint'), head()]).then(([asset, commit]) => {
