@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# A newer push replaces a test that is still waiting. A release always finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 jobs:
   mac:
     runs-on: macos-26
